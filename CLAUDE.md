@@ -4,7 +4,7 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 
 - Sayt: https://bektrd.github.io/ijara/ (GitHub Pages, `main`, root). Baza: Supabase loyihasi `ijara` (`xdqxlifjhsjryftjmflx`). diePerspektive (`menschen`) bazasiga aralashtirmang.
 - Brend nomi hali tanlanmagan. "Ijara" vaqtinchalik nom: `config.js` (`SITE_NAME`), `index.html` title, `logo.svg`.
-- Hozircha faqat Mirzo Ulug'bek va Yunusobod tumanlari.
+- Hozircha faqat Mirzo Ulug'bek va Yunusobod tumanlari ochiq. Yangi tuman ochish: `data.js` dagi `DISTRICTS` ga kod qo'shing (kodlar `districts.js` da) va bazadagi `listings.district` tekshiruvi hamda `save_mate` ro'yxatini kengaytiring.
 
 ## Fayllar
 | Fayl | Vazifasi |
@@ -13,9 +13,10 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 | `style.css` | Butun dizayn. Telefon asosiy, 900px dan kompyuter ko'rinishi |
 | `config.js` | Nomi, Supabase manzili va ochiq (publishable) kalit |
 | `data.js` | Metro va universitetlar (haqiqiy koordinata), lug'atlar, tekshiruv ro'yxati, shikoyat sabablari |
+| `districts.js` | 12 tumanning haqiqiy chegarasi (OpenStreetMap), `districtAt(lon, lat)`, `OPEN_D` |
 | `core.js` | `esc`, `rpc`, xato matnlari (`ERR`), oynalar, router (`route`, `render`), menyu (`chrome`) |
-| `map.js` | MapLibre uslubi, `HM` (asosiy xarita, pin va klaster), OSRM piyoda vaqt va yo'l |
-| `homes.js` | Xarita sahifasi, ro'yxat, filtr, uy sahifasi, saqlanganlar |
+| `map.js` | MapLibre uslubi, `HM`: uzoqda (`zoom < ZD`) tumanlar va statistikasi, yaqinda pin va klaster; `enter/city/flight` silliq uchish; OSRM piyoda vaqt va yo'l |
+| `homes.js` | Xarita sahifasi, ro'yxat, katalog (`F`, `matchHomes`, `catForm`), uy sahifasi, saqlanganlar |
 | `account.js` | Kirish, ro'yxatdan o'tish, profil, e'lon berish, e'lonlarim, reklama, xonadosh anketasi, qoidalar |
 | `chat.js`, `admin.js` | Suhbatlar; admin va moderator paneli |
 | `sql/01..05` | Bazaning to'liq sxemasi. Tartib bilan ishga tushiriladi. `04_grants.sql` har yangi funksiyadan keyin yangilanadi |

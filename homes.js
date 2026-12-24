@@ -9,15 +9,20 @@ async function loadHomes(force) {
   if (ME) { const s = await SB.from('saved').select('listing_id'); if (s.data) SAVED = new Set(s.data.map(x => x.listing_id)); }
   return HOMES;
 }
-// ---------- filtr ----------
-const F0 = { st: null, g: '', max: 0, places: 0, dist: '', walk: 0, util: false, sort: 'new', q: '' };
-let F = { ...F0 }; try { F = { ...F0, ...JSON.parse(sessionStorage.getItem('filtr') || '{}') }; } catch { }
-const saveF = () => { try { sessionStorage.setItem('filtr', JSON.stringify(F)); } catch { } };
-const fCount = () => ['g', 'max', 'places', 'dist', 'util'].filter(k => F[k]).length + (F.st && F.walk ? 1 : 0);
-function matchHomes(list = HOMES) {
-  const q = F.q.trim().toLowerCase();
-  return list.filter(h => (!F.g || h.gender === F.g || h.gender === 'a') && (!F.max || h.price <= F.max) && (!F.places || h.places_free >= F.places) && (!F.dist || h.district === F.dist)
-    && (!F.util || h.utilities) && (!F.st || !F.walk || (walkOf(h, F.st) ?? 999) <= F.walk) && (!q || (h.street + ' ' + DISTRICTS[h.district]).toLowerCase().includes(q)));
+// ---------- katalog (filtr) ----------
+const F0 = { st: null, walk: 0, ppl: 0, g: '', min: 0, max: 0, dist: '', rooms: [], am: [], util: false, nodep: false, now: false, short: false, nosmoke: false, near: false, sort: 'new', q: '' };
+let F = { ...F0 }; try { F = { ...F0, ...JSON.parse(sessionStorage.getItem('filtr2') || '{}') }; } catch { }
+const saveF = () => { try { sessionStorage.setItem('filtr2', JSON.stringify(F)); } catch { } };
+const PMIN = 300, PMAX = 3000;   // narx chizig'i chegaralari, ming so'm
+// faol shartlar: [kalit, yozuvi, o'chirilganda]
+const active = (f = F) => [f.ppl && ['ppl', f.ppl + (f.ppl > 4 ? '+' : '') + ' kishiga', { ppl: 0 }], f.g && ['g', GENDER[f.g], { g: '' }], (f.min || f.max) && ['narx', f.min && f.max ? `${money(f.min)} – ${money(f.max)}` : f.max ? money(f.max) + ' so‘mgacha' : money(f.min) + ' so‘mdan', { min: 0, max: 0 }],
+  f.dist && ['dist', DISTRICTS[f.dist], { dist: '' }], f.st && f.walk && ['walk', `${ST[f.st].name}: ${f.walk} daqiqagacha`, { walk: 0 }], f.near && ['near', 'Metroga 10 daqiqa', { near: false }], f.rooms.length && ['rooms', f.rooms.map(r => r + (r > 3 ? '+' : '')).join(', ') + ' xona', { rooms: [] }],
+  ...f.am.map(a => [a, AMENITIES[a], { am: f.am.filter(x => x !== a) }]), f.util && ['util', 'Kommunal ichida', { util: false }], f.nodep && ['nodep', 'Depozitsiz', { nodep: false }], f.now && ['now', 'Hozir bo‘sh', { now: false }], f.short && ['short', '3 oygacha ham', { short: false }], f.nosmoke && ['nosmoke', 'Uyda chekilmaydi', { nosmoke: false }]].filter(Boolean);
+function matchHomes(list = HOMES, f = F) {
+  const q = f.q.trim().toLowerCase();
+  return list.filter(h => h.places_free >= f.ppl && (!f.g || h.gender === f.g || h.gender === 'a') && (!f.min || h.price >= f.min) && (!f.max || h.price <= f.max) && (!f.dist || h.district === f.dist)
+    && (!f.rooms.length || f.rooms.includes(Math.min(h.rooms, 4))) && f.am.every(a => h.amenities.includes(a)) && (!f.util || h.utilities) && (!f.nodep || !h.deposit) && (!f.now || !h.free_from || new Date(h.free_from) <= new Date())
+    && (!f.short || h.min_months <= 3) && (!f.nosmoke || ['yoq', 'kochada'].includes(h.habits?.smoke)) && (!f.near || (walkOf(h, nearest(h, 'm')[0]?.id) ?? 999) <= 10) && (!f.st || !f.walk || (walkOf(h, f.st) ?? 999) <= f.walk) && (!q || (h.street + ' ' + DISTRICTS[h.district]).toLowerCase().includes(q)));
 }
 // TOP: qidiruvga mos bo'lganlaridan ko'pi bilan 3 tasi tepada, har soatda navbat almashadi
 function ranked(list) {
@@ -25,20 +30,39 @@ function ranked(list) {
   const hr = Math.floor(Date.now() / 36e5), tops = list.filter(h => h.is_top).sort((a, b) => ((a.id * 7919 + hr) % 97) - ((b.id * 7919 + hr) % 97)).slice(0, 3), ids = new Set(tops.map(h => h.id));
   return { tops, rest: list.filter(h => !ids.has(h.id)).sort(by) };
 }
+const tg = (name, o, on) => `<div class="tgs">${Object.entries(o).map(([k, t]) => `<label><input type="checkbox" name="${name}" value="${k}"${on.includes(k) ? ' checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
+const thou = n => n ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : '';
+const catForm = () => `<div class="fld"><span>Nechta odamga joy kerak?</span>${seg('ppl', { 0: 'Farqi yo‘q', 1: '1', 2: '2', 3: '3', 4: '4', 5: '5+' }, F.ppl)}<small>2 ni tanlasangiz, 2 va undan ko‘p bo‘sh joyi bor uylar chiqadi.</small></div>
+  <div class="fld"><span>Narx, bir kishiga oyiga (so‘m)</span><div class="two"><label class="pre"><i>dan</i><input class="inp" name="min" inputmode="numeric" placeholder="0" value="${thou(F.min)}" aria-label="Eng kam narx"></label><label class="pre"><i>gacha</i><input class="inp" name="max" inputmode="numeric" placeholder="istalgan" value="${thou(F.max)}" aria-label="Eng baland narx"></label></div>
+    <div class="rng"><i id="rb"></i><input type="range" id="r1" min="${PMIN}" max="${PMAX}" step="50" value="${F.min ? F.min / 1e3 : PMIN}" aria-label="Eng kam narx, chiziqda"><input type="range" id="r2" min="${PMIN}" max="${PMAX}" step="50" value="${F.max ? F.max / 1e3 : PMAX}" aria-label="Eng baland narx, chiziqda"></div></div>
+  <div class="fld"><span>Kimga</span>${seg('g', { '': 'Hammasi', q: 'Qizlarga', y: 'Yigitlarga' }, F.g)}</div>
+  <div class="fld"><span>Tuman</span>${seg('dist', { '': 'Hammasi', ...DISTRICTS }, F.dist)}</div>
+  <div class="fld"><span>Metro yoki universitet</span><select class="inp" name="st" aria-label="Metro yoki universitet"><option value="">Farqi yo‘q</option>${['m', 'u'].map(t => `<optgroup label="${t === 'm' ? 'Metro' : 'Universitet'}">${STATIONS.filter(s => s.t === t).map(s => `<option value="${s.id}"${s.id === F.st ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}</select><div id="wkf"${F.st ? '' : ' hidden'}>${seg('walk', { 0: 'Istalgan vaqt', 10: '10 daq', 15: '15 daq', 20: '20 daq', 30: '30 daq' }, F.walk)}</div></div>
+  <div class="fld"><span>Xonalar soni</span>${tg('rooms', { 1: '1', 2: '2', 3: '3', 4: '4+' }, F.rooms.map(String))}</div>
+  <div class="fld"><span>Shartlar</span>${tg('fl', { near: 'Metroga 10 daqiqa', nodep: 'Depozitsiz', util: 'Kommunal ichida', now: 'Hozir bo‘sh', short: '3 oygacha ham bo‘ladi', nosmoke: 'Uyda chekilmaydi' }, ['near', 'nodep', 'util', 'now', 'short', 'nosmoke'].filter(k => F[k]))}</div>
+  <div class="fld"><span>Uyda bo‘lsin</span>${tg('am', AMENITIES, F.am)}</div>`;
+function readCat(f) {
+  const v = formData(f), all = n => $$(`[name=${n}]:checked`, f).map(x => x.value), fl = all('fl'); let mn = digits(v.min), mx = digits(v.max); if (mn && mx && mn > mx) [mn, mx] = [mx, mn];
+  return { ...F, ppl: +v.ppl, g: v.g, dist: v.dist, st: v.st || null, walk: v.st ? +v.walk : 0, min: mn, max: mx, rooms: all('rooms').map(Number), am: all('am'), ...Object.fromEntries(['near', 'nodep', 'util', 'now', 'short', 'nosmoke'].map(k => [k, fl.includes(k)])) };
+}
+function bindCat(f, onChange) {
+  const a = $('#r1', f), b = $('#r2', f), bar = () => { const x = v => (v - PMIN) / (PMAX - PMIN) * 100; $('#rb', f).style.cssText = `left:${x(Math.min(a.value, b.value))}%;right:${100 - x(Math.max(a.value, b.value))}%`; };
+  priceInput(f.min); priceInput(f.max); const slide = () => { let x = +a.value, y = +b.value; if (x > y) [x, y] = [y, x]; f.min.value = x <= PMIN ? '' : thou(x * 1e3); f.max.value = y >= PMAX ? '' : thou(y * 1e3); };
+  f.addEventListener('input', e => { if (e.target === a || e.target === b) slide(); else if (e.target === f.min || e.target === f.max) { a.value = f.min.value ? digits(f.min.value) / 1e3 : PMIN; b.value = f.max.value ? digits(f.max.value) / 1e3 : PMAX; } $('#wkf', f).hidden = !f.st.value; bar(); onChange(readCat(f)); });
+  bar();
+}
 function filterSheet(done) {
-  const g = { '': 'Hammasi', q: 'Qizlarga', y: 'Yigitlarga' };
-  sheet(`<form id="ff" class="col"><div class="shh"><h2>Filtr</h2><button type="button" class="icb" data-close aria-label="Yopish">${ic('x')}</button></div>
-    <div class="fld"><span>Kimga</span>${seg('g', g, F.g)}</div><div class="fld"><span>Tuman</span>${seg('dist', { '': 'Ikkalasi', ...DISTRICTS }, F.dist)}</div>
-    <label class="fld"><span>Narx, bir kishiga oyiga: <b id="mxv"></b></span><input type="range" name="max" min="500" max="3000" step="50" value="${F.max ? F.max / 1e3 : 3000}"></label>
-    <div class="fld"><span>Kamida nechta bo‘sh joy</span>${seg('places', { 0: 'Farqi yo‘q', 1: '1', 2: '2', 3: '3', 4: '4+' }, F.places)}</div>
-    ${F.st ? `<div class="fld"><span>${esc(ST[F.st].name)}gacha piyoda</span>${seg('walk', { 0: 'Farqi yo‘q', 10: '10 daq', 15: '15 daq', 20: '20 daq', 30: '30 daq' }, F.walk)}</div>` : ''}
-    <label class="chk"><input type="checkbox" name="util"${F.util ? ' checked' : ''}><span>Kommunal to‘lov narx ichida</span></label>
-    <div class="row2"><button type="button" class="btn sec" id="fclr">Tozalash</button><button class="btn pri" id="fgo">Ko‘rsatish</button></div></form>`, d => {
-    const f = $('#ff', d), read = () => { const v = formData(f), mx = +v.max; return { ...F, g: v.g, dist: v.dist, max: mx >= 3000 ? 0 : mx * 1e3, places: +v.places, walk: +(v.walk || 0), util: !!v.util }; };
-    const show = () => { const k = F; F = read(); $('#mxv', d).textContent = F.max ? money(F.max) + ' gacha' : 'cheklanmagan'; $('#fgo', d).textContent = matchHomes().length + ' ta uyni ko‘rsatish'; F = k; };
-    f.oninput = show; show(); f.onsubmit = e => { e.preventDefault(); F = read(); saveF(); d.close(); done(); }; $('#fclr', d).onclick = () => { F = { ...F0, st: F.st, sort: F.sort }; saveF(); d.close(); done(); };
+  sheet(`<form id="ff" class="col cat"><div class="shh"><h2>Katalog</h2><button type="button" class="icb" data-close aria-label="Yopish">${ic('x')}</button></div>${catForm()}<div class="row2 stick"><button type="button" class="btn sec" id="fclr">Tozalash</button><button class="btn pri" id="fgo"></button></div></form>`, d => {
+    const f = $('#ff', d), show = k => { const n = matchHomes(HOMES, k).length; $('#fgo', d).textContent = n ? n + ' ta uyni ko‘rsatish' : 'Mos uy yo‘q'; }; bindCat(f, show); show(F);
+    f.onsubmit = e => { e.preventDefault(); F = readCat(f); saveF(); d.close(); done(); }; $('#fclr', d).onclick = () => { F = { ...F0, sort: F.sort }; saveF(); d.close(); done(); };
   });
 }
+// tayyor bo'limlar: bir bosishda qidiruv
+const CATS = [['1 kishiga joy', { ppl: 1 }], ['2 kishi birga', { ppl: 2 }], ['3 va undan ko‘p', { ppl: 3 }], ['Qizlarga', { g: 'q' }], ['Yigitlarga', { g: 'y' }], ['1 mln so‘mgacha', { max: 1e6 }], ['Metroga 10 daqiqa', { near: true }], ['Depozitsiz', { nodep: true }]];
+const catTiles = () => `<div class="tiles2">${CATS.map(([t, f], i) => `<button data-cat="${i}" aria-pressed="${Object.entries(f).every(([k, v]) => F[k] === v) && active().length === 1}"><b>${t}</b><span>${matchHomes(HOMES, { ...F0, ...f }).length} ta uy</span></button>`).join('')}</div>`;
+const pickCat = i => { const f = CATS[i][1], on = Object.entries(f).every(([k, v]) => F[k] === v) && active().length === 1; F = { ...F0, st: F.st, sort: F.sort, ...(on ? {} : f) }; saveF(); };
+const aChips = () => active().map(([k, t]) => `<button class="ac" data-off="${k}" aria-label="${esc(t)}, olib tashlash">${esc(t)}${ic('x', 16)}</button>`).join('');
+const offChip = k => { const x = active().find(a => a[0] === k); if (x) { F = { ...F, ...x[2] }; saveF(); } };
 function stationSheet(done) {
   const li = (t, q) => STATIONS.filter(s => s.t === t && s.name.toLowerCase().includes(q)).map(s => `<button type="button" class="li" data-s="${s.id}" aria-pressed="${F.st === s.id}">${mark(s)}<span>${esc(s.name)}</span>${F.st === s.id ? ic('ok') : ''}</button>`).join('');
   sheet(`<div class="shh"><h2>Metro yoki universitet</h2><button class="icb" data-close aria-label="Yopish">${ic('x')}</button></div><p class="mut">Tanlang: har uydan o‘sha joygacha piyoda vaqt chiqadi.</p><input class="inp" id="sq" type="search" placeholder="Nomini yozing" aria-label="Bekat qidirish"><div id="sl" class="lis"></div>`, d => {
@@ -74,24 +98,27 @@ const demoNote = () => HOMES.some(h => h.demo) ? `<p class="note">${ic('info', 2
 route(/^\/$/, async ({ live }) => {
   view(`<section class="side" aria-label="Uylar ro‘yxati"><div class="sideh"><h1 id="cnt">Uylar</h1><select id="srt" class="mini" aria-label="Saralash">${opts({ new: 'Yangilari', price: 'Arzonlari', walk: 'Yaqinlari' }, F.sort)}</select></div><div id="slist" class="slist"></div></section>
     <section class="mapw" aria-label="Xarita"><div id="maph"></div>
-      <div class="mtop"><button class="srch" id="srch">${ic('search', 20)}<span id="srt2">Metro yoki universitet</span></button><button class="fbtn" id="fbtn" aria-label="Filtr">${ic('filter')}<b class="bdg" id="fn" hidden></b></button></div>
-      <div class="chips" id="chips"></div>
+      <div class="mtop"><button class="cbtn" id="fbtn">${ic('filter', 20)}Katalog<b class="bdg" id="fn" hidden></b></button><button class="srch" id="srch">${ic('search', 20)}<span id="srt2">Metro yoki universitet</span></button></div>
+      <div class="chips" id="chips"></div><button class="zpill" id="zp" hidden></button>
       <div class="zoom"><button id="zi" aria-label="Kattalashtirish">${ic('plus')}</button><button id="zo" aria-label="Kichiklashtirish">${ic('minus')}</button><button id="zl" aria-label="Mening joyim">${ic('loc')}</button></div>
       <div id="peek"></div></section>`, 'vmap');
   if (!MAP_OK) $('#maph').innerHTML = `<div class="card empty"><h2>Xarita ochilmadi</h2><p class="mut">Brauzeringiz xaritani qo‘llamaydi. Uylarni ro‘yxatda ko‘ring.</p><a class="btn pri" href="#/uylar">Ro‘yxat</a></div>`;
-  let sel = null; const ids = ['biy', 'yun', 'inha', 'push', 'shah', 'tatu'];
+  let sel = null; const ids = ['biy', 'yun', 'inha', 'push', 'shah', 'tatu'], zone = () => MAP_OK ? HM.zone : null;
   const refresh = () => {
-    const l = matchHomes(); if (sel && !l.some(h => h.id === sel.id)) sel = null;
-    $('#cnt').textContent = l.length + ' ta uy'; $('#slist').innerHTML = demoNote() + listHtml(l);
+    const l = matchHomes(), z = zone(), zl = z ? l.filter(h => h.district === z) : l; if (sel && !l.some(h => h.id === sel.id)) sel = null;
+    $('#cnt').textContent = (z ? DIST[z].name + ': ' : '') + zl.length + ' ta uy'; $('#slist').innerHTML = (zl.length ? demoNote() : '') + (zl.length || !z ? listHtml(zl) : `<div class="card empty"><h2>${esc(DIST[z].name)}da ${OPEN_D.includes(z) ? 'mos uy yo‘q' : 'hozircha uy yo‘q'}</h2><p class="mut">${OPEN_D.includes(z) ? 'Katalogda shartlarni yengillashtiring.' : 'Bu tumanga tez orada boramiz. Hozir Mirzo Ulug‘bek va Yunusobod ochiq.'}</p><button class="btn pri" data-act="city">Butun shahar</button></div>`);
     $('#srt2').textContent = F.st ? ST[F.st].name : 'Metro yoki universitet'; $('#srch').classList.toggle('on', !!F.st);
-    const n = fCount(); $('#fn').hidden = !n; $('#fn').textContent = n;
-    const cs = F.st && !ids.includes(F.st) ? [F.st, ...ids] : ids;
-    $('#chips').innerHTML = cs.map(id => `<button data-st="${id}" aria-pressed="${F.st === id}">${mark(ST[id])}${esc(ST[id].name.replace(' universiteti', ''))}</button>`).join('');
-    if (MAP_OK) HM.set(l, F.st, sel?.id); peek(l);
+    const n = active().length; $('#fn').hidden = !n; $('#fn').textContent = n; const cs = F.st && !ids.includes(F.st) ? [F.st, ...ids] : ids;
+    $('#chips').innerHTML = aChips() + cs.map(id => `<button data-st="${id}" aria-pressed="${F.st === id}">${mark(ST[id])}${esc(ST[id].name.replace(' universiteti', ''))}</button>`).join('');
+    $('#zp').hidden = !z; if (z) $('#zp').innerHTML = ic('back', 18) + 'Butun shahar';
+    if (MAP_OK) HM.set(l, F.st, sel?.id); peek(l, zl, z);
   };
-  const peek = l => {
+  const peek = (l, zl, z) => {
     const p = $('#peek');
-    if (!sel) { p.className = 'peek'; p.innerHTML = `<a class="cntb" href="#/uylar"><b>${l.length} ta uy</b><span>${F.st ? 'Piyoda vaqt: ' + esc(ST[F.st].name) : 'Metroni tanlang, piyoda vaqt chiqadi'}</span>${ic('next', 20)}</a>`; return; }
+    if (!sel) {
+      const s = stats(zl), d = s.demo ? (s.demo === s.n ? ', hammasi namuna' : `, ${s.demo} tasi namuna`) : '';
+      p.className = 'peek'; p.innerHTML = `<a class="cntb" href="#/uylar"><span class="cx"><b>${z ? esc(DIST[z].name) + ': ' : ''}${s.n ? s.n + ' ta uy' : 'uy yo‘q'}</b><span>${!s.n ? (z && !OPEN_D.includes(z) ? 'Tez orada' : 'Shartlarni yengillashtiring') : z ? `o‘rtacha ${money(s.avg)} so‘m${d}` : F.st ? 'Piyoda vaqt: ' + esc(ST[F.st].name) + d : `${s.joy} ta bo‘sh joy${d}`}</span></span>${ic('next', 20)}</a>`; return;
+    }
     const h = sel, s = F.st ? ST[F.st] : nearest(h, 'm')[0], t = s && walkOf(h, s.id);
     p.className = 'peek open'; p.innerHTML = `<div class="pk"><button class="icb" id="pkx" aria-label="Yopish">${ic('x')}</button><div class="pkh"><span class="ph">${cover(h)}</span><div><b class="big">${money(h.price)} so‘m</b><span>kishi boshiga, oyiga</span><span class="mut">${esc(h.street)}</span>${badge(h)}</div></div>
       ${s ? `<div class="wrow">${mark(s)}<span>${esc(s.name)}gacha piyoda</span><b>${t != null ? t + ' daqiqa' : '2 soatdan ko‘p'}</b></div>` : ''}
@@ -100,27 +127,32 @@ route(/^\/$/, async ({ live }) => {
     $('#pkx').onclick = () => pick(null); $('#pkp').onclick = e => busy(e.currentTarget, () => reveal(h, $('#pkp')));
   };
   const pick = h => { sel = h; refresh(); if (!MAP_OK) return; if (h) { const s = F.st || nearest(h, 'm')[0]?.id; HM.fly(h, 14.4, innerWidth < 900 ? -130 : 0); HM.route(h, s); } else HM.route(null); };
-  const station = id => { F.st = F.st === id ? null : id; if (!F.st) F.walk = 0; saveF(); sel = null; refresh(); if (MAP_OK) { HM.route(null); if (F.st) HM.fly(ST[F.st], 13.9); } };
-  if (MAP_OK) { HM.mount($('#maph')); HM.onPick = h => pick(h); HM.onStation = station; HM.onMany = hs => sheet(`<div class="shh"><h2>Shu joyda ${hs.length} ta uy</h2><button class="icb" data-close aria-label="Yopish">${ic('x')}</button></div><div class="col">${hs.map(h => card(h)).join('')}</div>`); }
-  $('#zi').onclick = () => HM.map?.zoomIn(); $('#zo').onclick = () => HM.map?.zoomOut(); $('#zl').onclick = e => MAP_OK && HM.locate(e.currentTarget);
-  $('#srch').onclick = () => stationSheet(id => { sel = null; refresh(); if (MAP_OK) { HM.route(null); if (id) HM.fly(ST[id], 13.9); } });
-  $('#fbtn').onclick = () => filterSheet(refresh); $('#srt').onchange = e => { F.sort = e.target.value; saveF(); if (F.sort === 'walk' && !F.st) stationSheet(id => { refresh(); if (id && MAP_OK) HM.fly(ST[id], 13.9); }); refresh(); };
-  $('#chips').onclick = e => { const b = e.target.closest('[data-st]'); if (b) station(b.dataset.st); };
-  $('#slist').onclick = e => { if (e.target.closest('[data-act=clear]')) { F = { ...F0, st: F.st }; saveF(); refresh(); return; } const a = e.target.closest('[data-h]'); if (a && MAP_OK && sel?.id !== +a.dataset.h) { e.preventDefault(); pick(HOMES.find(h => h.id === +a.dataset.h)); } };
-  refresh(); await loadHomes(); if (live()) refresh();
+  const near = () => { if (!MAP_OK) return; HM.route(null); if (F.st) HM.fly(ST[F.st], 13.9); };
+  const station = id => { F.st = F.st === id ? null : id; if (!F.st) F.walk = 0; saveF(); sel = null; if (MAP_OK) HM.setZone(null); refresh(); near(); };
+  // katalogdan keyin: hamma mos uy bitta tumanda bo'lsa o'sha tumanga, aks holda butun shaharga
+  const search = () => { sel = null; const l = matchHomes(), ds = [...new Set(l.map(h => h.district))]; if (!MAP_OK) return refresh(); HM.route(null); if (F.st) { HM.setZone(null); refresh(); near(); } else if (F.dist || (ds.length === 1 && active().length)) { refresh(); HM.enter(F.dist || ds[0]); } else { refresh(); HM.city(); } if (!l.length) toast('Mos uy topilmadi. Bitta-ikkita shartni olib tashlab ko‘ring.'); };
+  if (MAP_OK) { HM.mount($('#maph')); HM.onPick = h => pick(h); HM.onStation = station; HM.onZone = () => refresh(); HM.onMany = hs => sheet(`<div class="shh"><h2>Shu joyda ${hs.length} ta uy</h2><button class="icb" data-close aria-label="Yopish">${ic('x')}</button></div><div class="col">${hs.map(h => card(h)).join('')}</div>`); }
+  $('#zi').onclick = () => HM.map?.zoomIn(); $('#zo').onclick = () => HM.map?.zoomOut(); $('#zl').onclick = e => MAP_OK && HM.locate(e.currentTarget); $('#zp').onclick = () => { sel = null; HM.route(null); HM.city(); };
+  $('#srch').onclick = () => stationSheet(() => { sel = null; if (MAP_OK) HM.setZone(null); refresh(); near(); });
+  $('#fbtn').onclick = () => filterSheet(search); $('#srt').onchange = e => { F.sort = e.target.value; saveF(); if (F.sort === 'walk' && !F.st) stationSheet(() => { refresh(); near(); }); refresh(); };
+  $('#chips').onclick = e => { const b = e.target.closest('[data-st]'), o = e.target.closest('[data-off]'); if (b) station(b.dataset.st); if (o) { offChip(o.dataset.off); refresh(); } };
+  $('#slist').onclick = e => { if (e.target.closest('[data-act=clear]')) { F = { ...F0, sort: F.sort }; saveF(); search(); return; } if (e.target.closest('[data-act=city]')) return HM.city(); const a = e.target.closest('[data-h]'); if (a && MAP_OK && sel?.id !== +a.dataset.h) { e.preventDefault(); pick(HOMES.find(h => h.id === +a.dataset.h)); } };
+  onLeave(() => { if (MAP_OK) HM.stopFlight(); }); refresh(); await loadHomes(); if (live()) refresh();
 });
 
-// ---------- 2. RO'YXAT ----------
+// ---------- 2. RO'YXAT: chapda katalog (kompyuter), o'ngda natija ----------
 route(/^\/uylar$/, async ({ live }) => {
-  view(`<div class="page"><div class="ph1"><h1 id="cnt">Uylar</h1><a class="btn sm ink" href="#/">${ic('map', 18)}Xaritada</a></div>
-    <div class="bar"><button class="pill" id="bst"></button><button class="pill" id="bf"></button><select class="pill" id="srt" aria-label="Saralash">${opts({ new: 'Yangilari', price: 'Arzonlari', walk: 'Yaqinlari' }, F.sort)}</select><input class="pill" id="qs" type="search" placeholder="Ko‘cha nomi" aria-label="Ko‘cha bo‘yicha qidirish" value="${esc(F.q)}"></div><div id="note"></div><div id="lst" class="grid"></div></div>`);
-  const refresh = () => {
-    const l = matchHomes(), n = fCount(); $('#cnt').textContent = l.length + ' ta uy'; $('#note').innerHTML = demoNote(); $('#lst').innerHTML = listHtml(l);
-    $('#bst').innerHTML = F.st ? mark(ST[F.st]) + esc(ST[F.st].name) : ic('search', 18) + 'Metro, universitet'; $('#bf').innerHTML = ic('filter', 18) + 'Filtr' + (n ? `<b class="bdg">${n}</b>` : '');
+  view(`<div class="page"><div class="ph1"><h1 id="cnt">Uylar</h1><a class="btn sm ink" href="#/">${ic('map', 18)}Xaritada</a></div><div id="tls"></div>
+    <div class="bar"><button class="pill cb" id="bf"></button><button class="pill" id="bst"></button><select class="pill" id="srt" aria-label="Saralash">${opts({ new: 'Yangilari', price: 'Arzonlari', walk: 'Yaqinlari' }, F.sort)}</select><input class="pill" id="qs" type="search" placeholder="Ko‘cha nomi" aria-label="Ko‘cha bo‘yicha qidirish" value="${esc(F.q)}"></div><div class="acs" id="acs"></div>
+    <div class="catg"><aside class="card" id="cside" aria-label="Katalog"></aside><div class="col"><div id="note"></div><div id="lst" class="grid"></div></div></div></div>`);
+  const results = () => {
+    const l = matchHomes(), n = active().length; $('#cnt').textContent = l.length + ' ta uy'; $('#note').innerHTML = demoNote(); $('#lst').innerHTML = listHtml(l); $('#tls').innerHTML = catTiles(); $('#acs').innerHTML = aChips();
+    $('#bst').innerHTML = F.st ? mark(ST[F.st]) + esc(ST[F.st].name) : ic('search', 18) + 'Metro, universitet'; $('#bf').innerHTML = ic('filter', 18) + 'Katalog' + (n ? `<b class="bdg">${n}</b>` : '');
   };
-  $('#bst').onclick = () => stationSheet(refresh); $('#bf').onclick = () => filterSheet(refresh); $('#qs').oninput = e => { F.q = e.target.value; saveF(); refresh(); };
-  $('#srt').onchange = e => { F.sort = e.target.value; saveF(); if (F.sort === 'walk' && !F.st) stationSheet(refresh); refresh(); };
-  $('#lst').onclick = e => { if (e.target.closest('[data-act=clear]')) { F = { ...F0, st: F.st }; saveF(); $('#qs').value = ''; refresh(); } };
+  const side = () => { $('#cside').innerHTML = `<form id="cf2" class="col cat"><div class="r1"><h2>Katalog</h2><button type="button" class="lnk" data-act="clear">Tozalash</button></div>${catForm()}</form>`; const f = $('#cf2'); f.onsubmit = e => e.preventDefault(); bindCat(f, k => { F = k; saveF(); results(); }); }, refresh = () => { results(); side(); };
+  $('#bst').onclick = () => stationSheet(refresh); $('#bf').onclick = () => filterSheet(refresh); $('#qs').oninput = e => { F.q = e.target.value; saveF(); results(); };
+  $('#srt').onchange = e => { F.sort = e.target.value; saveF(); if (F.sort === 'walk' && !F.st) stationSheet(refresh); results(); };
+  $('.page').onclick = e => { const c = e.target.closest('[data-cat]'), o = e.target.closest('[data-off]'); if (c) { pickCat(+c.dataset.cat); refresh(); } if (o) { offChip(o.dataset.off); refresh(); } if (e.target.closest('[data-act=clear]')) { F = { ...F0, sort: F.sort }; saveF(); $('#qs').value = ''; refresh(); } };
   await loadHomes(); if (live()) refresh();
 });
 

@@ -61,6 +61,7 @@ function sheet(html, onOpen) {
   d.onclick = e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); };
   onOpen?.(d); return d;
 }
+$('#dlg').addEventListener('close', () => { const d = $('#dlg'); if (!d.open) d.innerHTML = ''; });
 const closeSheet = () => $('#dlg').open && $('#dlg').close();
 function ask(title, text, yes = 'Ha', danger = false) {
   return new Promise(res => {
