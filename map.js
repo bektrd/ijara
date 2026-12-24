@@ -43,11 +43,12 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 function newMap(el, o = {}) {
   const st = mapStyle(); st.sources.walk = { type: 'geojson', data: EMPTY }; st.sources.zone = { type: 'geojson', data: EMPTY };
   const m = new maplibregl.Map({ container: el, style: st, ...HOME_VIEW, minZoom: 9, maxZoom: 18.5, maxBounds: [[68.9, 41.05], [69.75, 41.6]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, ...o });
-  m.touchZoomRotate.disableRotation();
+  m.rdy = new Promise(r => m.once('style.load', r)); m.touchZoomRotate.disableRotation();
+  el.classList.add('ld'); m.once('load', () => el.classList.remove('ld'));
   m.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
   return m;
 }
-const ready = m => new Promise(r => m.isStyleLoaded() ? r() : m.once('load', r));
+const ready = m => m.rdy;
 const lineTo = async (m, coords) => { await ready(m); m.getSource('walk')?.setData(coords ? { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } : EMPTY); };
 const circle = (lat, lon, r = 100) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [Array.from({ length: 49 }, (_, i) => { const a = i / 48 * 2 * Math.PI; return [lon + r * Math.sin(a) / (111320 * Math.cos(lat * Math.PI / 180)), lat + r * Math.cos(a) / 111320]; })] } });
 
