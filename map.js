@@ -194,7 +194,7 @@ const HM = {
   async route(h, st) { const n = this.rn = (this.rn || 0) + 1; await lineTo(this.map, null); if (!h || !st) return null; try { const r = await walkRoute(h, ST[st]); if (n === this.rn) await lineTo(this.map, r.coords); return r; } catch { return null; } },
   // uy va bekat birga ko'rinsin, ochilgan karta ularni yopib qo'ymasin
   pair(h, s, card = 0) {
-    const W = this.el.clientWidth, H = this.el.clientHeight, wide = W > 760, pad = wide ? { top: 150, bottom: 60, left: 450, right: 80 } : { top: 185, bottom: Math.min(card + 44, H - 185 - 90), left: 56, right: 56 };
+    const W = this.el.clientWidth, H = this.el.clientHeight, wide = W > 760, pad = wide ? { top: 150, bottom: 60, left: 450, right: 80 } : { top: 185, bottom: Math.min(card + (innerWidth < 900 ? 44 : 84), H - 185 - 90), left: 56, right: 56 };
     const cam = this.map.cameraForBounds(new maplibregl.LngLatBounds().extend([h.lon, h.lat]).extend([s.lon, s.lat]), { padding: pad, maxZoom: 15.4 });
     if (!cam || cam.zoom < 12.3) return this.fly(h, 14.4, wide ? 0 : -130);
     const c = maplibregl.LngLat.convert(cam.center); Math.abs(cam.zoom - this.map.getZoom()) < 1.4 ? this.map.easeTo({ center: c, zoom: cam.zoom, duration: 600 }) : this.flight(c, cam.zoom);
