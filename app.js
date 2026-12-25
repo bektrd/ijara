@@ -1,6 +1,7 @@
 // app.js: ishga tushirish.
 'use strict';
 addEventListener('hashchange', render);
+document.querySelector('.skip').onclick = e => { e.preventDefault(); $('#view').focus(); };
 (async () => {
   await Promise.all([loadMe(), loadSettings()]).catch(e => console.error(e));
   render();

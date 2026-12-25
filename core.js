@@ -25,10 +25,14 @@ const I = {
   heart: '<path d="M12 20S3.500 15 3.500 9A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8.500 2c0 6-8.500 11-8.500 11z"/>', share: '<path d="M12 15V4M8 7.500L12 4l4 3.500M5 12v8h14v-8"/>', filter: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   ok: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.700-3 8-7.500 9.500-4.500-1.500-7.500-4.800-7.500-9.500V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>', phone: '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1.500 1.500 0 0 1-1.500 1.500C10.500 20 4 13.500 3.500 5.500A1.500 1.500 0 0 1 5 4z"/>',
   send: '<path d="M4 12l16-8-5.500 16-3-6.500z"/>', loc: '<circle cx="12" cy="12" r="3"/><path d="M12 2.500V6M12 18v3.500M2.500 12H6M18 12h3.500"/><circle cx="12" cy="12" r="7"/>', flag: '<path d="M5 21V4h13l-2.500 4.500L18 13H5"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', cam: '<path d="M4 8h4l1.500-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.800h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>', minus: '<path d="M5 12h14"/>', walk: '<circle cx="13" cy="4.500" r="1.800"/><path d="M9 21l2.500-6L9 12.500 10.500 8l3 1 2 3 3 1M11.500 15l3 2.500 1 3.500M10.500 8L7.500 10l-.5 3.500"/>'
 };
 const ic = (n, s = 22) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
 const mark = s => `<span class="mk ${s.t}" aria-hidden="true">${s.t === 'm' ? 'M' : 'U'}</span>`;
+
+const skel = n => Array(n).fill('<div class="hc sk" aria-hidden="true"><span class="ph"></span><span class="tx"><i></i><i></i><i></i><i></i></span></div>').join('');
+const nb = s => String(s).replace(/ /g, '\u00a0');          // "2 ta joy", "3/5-qavat" satr o'rtasidan bo'linmasin
 
 // ---------- xatolar ----------
 const ERR = {
@@ -50,6 +54,22 @@ function errText(e) {
   if (/jwt|session/i.test(m)) return 'Kirish muddati tugagan. Qayta kiring.';
   console.error(e); return 'Xato yuz berdi. Qayta urinib ko‘ring.';
 }
+// xato maydonning yonida chiqadi; yozishni boshlasa yo'qoladi
+const FIELD = { username_taken: 'username', bad_username: 'username', username_reserved: 'username', bad_name: 'name', bad_phone: 'phone', password_short: 'password', bad_gender: 'gender', need_agree: 'agree', bad_telegram: 'telegram', bad_address: 'address' };
+let errN = 0;
+function fieldErr(f, at, msg) {
+  let el = typeof at === 'string' ? f.elements[at] : at; if (el instanceof RadioNodeList) el = el[0]; if (!el) return toast(msg, true);
+  const box = el.closest('.fld,.chk') || el, old = box.classList.contains('chk') ? box.nextElementSibling : box.querySelector(':scope > .err'); if (old?.classList.contains('err')) old.remove();
+  const p = document.createElement('p'); p.className = 'err'; p.id = 'err' + ++errN; p.setAttribute('role', 'alert'); p.textContent = msg; box.classList.contains('chk') ? box.after(p) : box.append(p);
+  el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', p.id); const off = () => { p.remove(); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); box.removeEventListener('input', off); box.removeEventListener('change', off); };
+  box.addEventListener('input', off); box.addEventListener('change', off); el.focus({ preventScroll: true }); box.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+// brauzerning o'z ogohlantirishi (inglizcha/ruscha) o'rniga o'zbekcha, maydon ostida
+let badTick = null;
+document.addEventListener('invalid', e => {
+  e.preventDefault(); const el = e.target; if (badTick) return; badTick = setTimeout(() => { badTick = null; }, 0); const v = el.validity;
+  fieldErr(el.form, el, el.type === 'checkbox' ? 'Davom etish uchun shu yerni belgilang.' : v.valueMissing ? 'Bu joyni to‘ldiring.' : v.tooShort ? `Kamida ${el.minLength} belgi bo‘lsin.` : v.rangeUnderflow || v.rangeOverflow ? `${el.min} dan ${el.max} gacha son yozing.` : el.name === 'username' ? ERR.bad_username : 'To‘g‘ri yozilganini tekshiring.');
+}, true);
 async function rpc(name, args) { const { data, error } = await SB.rpc(name, args); if (error) throw error; return data; }
 
 // ---------- oynalar ----------
@@ -74,7 +94,7 @@ function ask(title, text, yes = 'Ha', danger = false) {
 // tugma bosilganda ikki marta yuborilmasligi uchun
 async function busy(btn, fn) {
   if (btn?.disabled) return; if (btn) { btn.disabled = true; btn.classList.add('wait'); }
-  try { return await fn(); } catch (e) { fail(e); } finally { if (btn) { btn.disabled = false; btn.classList.remove('wait'); } }
+  try { return await fn(); } catch (e) { const f = btn?.closest('form'), k = FIELD[e?.message] || (/invalid login/i.test(e?.message) ? 'password' : ''); f && k && f.elements[k] ? fieldErr(f, k, errText(e)) : fail(e); } finally { if (btn) { btn.disabled = false; btn.classList.remove('wait'); } }
 }
 
 // ---------- kim kirgan ----------
@@ -97,11 +117,14 @@ function needLogin(why) {
 
 // ---------- router ----------
 const ROUTES = []; let NAV = 0, CLEAN = [];
+history.scrollRestoration = 'manual'; const POS = new Map(); let AT = null, FIRST = null, TITLE = document.title;   // orqaga qaytganda ro'yxat o'sha joyida qoladi
 const route = (re, fn) => ROUTES.push([re, fn]);
 const onLeave = f => CLEAN.push(f);                       // sahifadan chiqqanda (taymer, xarita) tozalash
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
+const goBack = () => AT === FIRST ? go('#/') : history.back();   // havola orqali to'g'ridan-to'g'ri kirgan odam saytdan chiqib ketmaydi
 const view = (html, cls = '') => { const v = $('#view'); v.className = cls; v.innerHTML = html; return v; };
 async function render() {
+  if (AT != null) POS.set(AT, scrollY); const back = history.state?.i != null && history.state.i !== AT; if (history.state?.i == null) history.replaceState({ i: Date.now() + Math.random() }, ''); const same = AT === history.state.i, first = AT == null; AT = history.state.i; if (first) FIRST = AT;
   const n = ++NAV; CLEAN.splice(0).forEach(f => { try { f(); } catch (e) { console.error(e); } }); closeSheet();
   const h = location.hash.replace(/^#/, '') || '/';
   const [path, qs] = h.split('?');
@@ -110,7 +133,8 @@ async function render() {
     const m = path.match(re); if (!m) continue;
     try { await fn({ a: m.slice(1).map(x => x && decodeURIComponent(x)), q: new URLSearchParams(qs || ''), live: () => n === NAV }); }
     catch (e) { if (n === NAV) { view(`<div class="page nar"><div class="card empty"><h2>Sahifa ochilmadi</h2><p class="mut">${esc(errText(e))}</p><button class="btn pri" id="again">Qayta urinish</button></div></div>`); $('#again').onclick = render; } }
-    if (n === NAV && path !== '/') scrollTo(0, 0);
+    if (n !== NAV) return; if (path !== '/') scrollTo(0, back || same ? POS.get(AT) || 0 : 0);
+    const t = $('#view h1')?.dataset.t || $('#view h1')?.textContent; document.title = path === '/' || !t ? TITLE : `${t} | ${SITE_NAME}`; if (!first && !same && !$('#dlg').open && !$('#view').contains(document.activeElement)) $('#view').focus({ preventScroll: true });
     return;
   }
   view(`<div class="page nar"><div class="card empty"><h2>Bunday sahifa yo‘q</h2><a class="btn pri" href="#/">Xaritaga qaytish</a></div></div>`);
@@ -120,16 +144,18 @@ function chrome(path) {
   const un = ME?.unread ? `<b class="bdg">${ME.unread > 99 ? '99+' : ME.unread}</b>` : '', td = ME?.todo ? `<b class="bdg">${ME.todo > 99 ? '99+' : ME.todo}</b>` : '';
   $('#top').innerHTML = `<a class="logo" href="#/"><img src="logo.svg" alt="" width="34" height="34"><span><b>${esc(SITE_NAME)}</b><i>${esc(SITE_TAG)}</i></span></a>
     <nav class="dnav" aria-label="Asosiy"><a href="#/"${on('/')}>Xarita</a><a href="#/uylar"${on('/uylar')}>Uylar</a><a href="#/sherik"${on('/sherik')}>Xonadosh</a><a href="#/xabarlar"${on('/xabarlar')}>Xabarlar${un}</a>${isStaff() ? `<a href="#/admin"${on('/admin')}>${isAdmin() ? 'Admin' : 'Moderator'}${td}</a>` : ''}</nav>
-    <div class="tright">${isStaff() ? `<a class="btn sm sec monly" href="#/admin">${isAdmin() ? 'Admin' : 'Moderator'}${td}</a>` : ''}<a class="btn sm acc" href="#/elon">${ic('plus', 18)}<span>E’lon berish</span></a>${ME ? `<a class="ava donly" href="#/profil" aria-label="Profil">${initial(ME.name)}</a>` : `<a class="btn sm sec donly" href="#/kirish">Kirish</a>`}</div>`;
+    <div class="tright">${isStaff() ? `<a class="btn sm sec monly" href="#/admin">${isAdmin() ? 'Admin' : 'Moderator'}${td}</a>` : ''}<a class="btn sm ton" href="#/elon">${ic('plus', 18)}<span>E’lon berish</span></a>${ME ? `<a class="ava donly" href="#/profil" aria-label="Profil">${initial(ME.name)}</a>` : `<a class="btn sm sec donly" href="#/kirish">Kirish</a>`}</div>`;
   $('#tabs').innerHTML = [['/', 'map', 'Xarita', ''], ['/uylar', 'list', 'Uylar', ''], ['/sherik', 'mate', 'Xonadosh', ''], ['/xabarlar', 'chat', 'Xabarlar', un], [ME ? '/profil' : '/kirish', 'user', ME ? 'Profil' : 'Kirish', '']]
     .map(([p, i, t, b]) => `<a href="#${p}"${on(p)}>${ic(i, 24)}${b}<span>${t}</span></a>`).join('');
   const a = $('#announce'); a.hidden = !SETTINGS.announce; a.textContent = SETTINGS.announce || '';
-  document.body.dataset.page = path === '/' ? 'map' : path.startsWith('/chat') || path.startsWith('/admin/suhbat/') ? 'chat' : 'page';
+  document.body.dataset.page = path === '/' ? 'map' : path.startsWith('/chat') || path.startsWith('/admin/suhbat/') ? 'chat' : /^\/uy\//.test(path) ? 'home' : 'page';
 }
 // maydonlar uchun kichik yordamchilar
 const opts = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}"${k === String(v ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('');
 const seg = (name, o, v) => `<div class="seg" role="radiogroup">${Object.entries(o).map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}"${k === String(v ?? '') ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`;
 const field = (label, input, hint = '') => `<label class="fld"><span>${label}</span>${input}${hint ? `<small>${hint}</small>` : ''}</label>`;
 const formData = f => Object.fromEntries(new FormData(f));
+const pwInput = a => `<span class="pw"><input class="inp" type="password" ${a}><button type="button" class="eye" aria-label="Parolni ko‘rsatish" aria-pressed="false">${ic('eye')}</button></span>`;
+document.addEventListener('click', e => { const b = e.target.closest('.eye'); if (!b) return; const i = b.previousElementSibling, on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Parolni yashirish' : 'Parolni ko‘rsatish'); });
 const digits = s => parseInt(String(s || '').replace(/\D/g, ''), 10) || 0;
 const priceInput = el => el.addEventListener('input', () => { const n = digits(el.value); el.value = n ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') : ''; });

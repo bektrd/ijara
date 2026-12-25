@@ -8,7 +8,7 @@ async function afterLogin() {
 }
 route(/^\/kirish$/, async () => {
   if (ME) return go('#/profil');
-  view(`<div class="page nar"><form class="card col" id="lf"><h1>Kirish</h1>${field('Login', '<input class="inp" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>')}${field('Parol', '<input class="inp" name="password" type="password" autocomplete="current-password" required>')}
+  view(`<div class="page nar"><form class="card col" id="lf"><h1>Kirish</h1>${field('Login', '<input class="inp" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>')}${field('Parol', pwInput('name="password" autocomplete="current-password" required'))}
     <button class="btn pri">Kirish</button><p class="mut">Hisobingiz yo‘qmi? <a href="#/royxat">Ro‘yxatdan o‘ting</a>, bepul.</p><details><summary>Parolni unutdim</summary><p class="mut">Saytda email yo‘q, parolni admin tiklab beradi. ${supportLink() || 'Aloqa manzili tez orada shu yerda chiqadi.'}</p></details></form></div>`);
   $('#lf').onsubmit = e => { e.preventDefault(); const v = formData(e.target); busy($('#lf .pri'), async () => { const { error } = await SB.auth.signInWithPassword({ email: v.username.trim().toLowerCase() + '@ijara.invalid', password: v.password }); if (error) throw error; await afterLogin(); }); };
 });
@@ -17,12 +17,12 @@ route(/^\/royxat$/, async () => {
   view(`<div class="page nar"><form class="card col" id="rf"><h1>Ro‘yxatdan o‘tish</h1><div class="fld"><span>Siz kimsiz?</span>${seg('kind', { student: 'Talaba', owner: 'Uy egasi' }, 'student')}</div>
     ${field('Ismingiz', '<input class="inp" name="name" autocomplete="given-name" maxlength="40" required>')}<div class="fld"><span>Jins</span>${seg('gender', { q: 'Ayol', y: 'Erkak' }, '')}<small>Xonadosh faqat bir xil jinsdagilar orasidan taklif qilinadi. Keyin faqat admin o‘zgartiradi.</small></div>
     ${field('Telefon', '<input class="inp" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="90 123 45 67" required>', 'Boshqa foydalanuvchilarga ko‘rinmaydi.')}<div id="unif">${field('Universitet (shart emas)', uniSelect(''))}</div>
-    ${field('Login', '<input class="inp" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9_]{3,20}" maxlength="20" required>', 'Lotin harflari, raqam va _ belgisi, 3-20 ta.')}${field('Parol', '<input class="inp" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>', 'Kamida 8 belgi.')}
+    ${field('Login', '<input class="inp" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9_]{3,20}" maxlength="20" required>', 'Lotin harflari, raqam va _ belgisi, 3-20 ta.')}${field('Parol', pwInput('name="password" autocomplete="new-password" minlength="8" maxlength="72" required'), 'Kamida 8 belgi.')}
     <label class="chk"><input type="checkbox" name="agree" required><span><a href="#/qoidalar" target="_blank">Qoidalarga</a> roziman. Xavfsizlik uchun administratorlar saytdagi suhbatlarni ko‘ra olishini bilaman.</span></label>
     <button class="btn pri">Hisob ochish</button><p class="mut">Hisobingiz bormi? <a href="#/kirish">Kiring</a></p></form></div>`);
   const f = $('#rf'); f.onchange = () => { $('#unif').hidden = formData(f).kind === 'owner'; };
   f.onsubmit = e => {
-    e.preventDefault(); const v = formData(f), phone = phoneNorm(v.phone); if (!v.gender) return toast(ERR.bad_gender, true); if (!phone) return toast(ERR.bad_phone, true);
+    e.preventDefault(); const v = formData(f), phone = phoneNorm(v.phone); if (!phone) return fieldErr(f, 'phone', ERR.bad_phone); if (!v.gender) return fieldErr(f, 'gender', ERR.bad_gender);
     busy($('#rf .pri'), async () => {
       const u = v.username.trim().toLowerCase(), r = await fetch(SUPABASE_URL + '/functions/v1/signup', { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ username: u, password: v.password, name: v.name.trim(), phone, gender: v.gender, kind: v.kind, university: v.kind === 'owner' ? '' : v.university, agree: !!v.agree }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'server');
@@ -38,17 +38,31 @@ route(/^\/profil$/, async ({ live }) => {
   view(`<div class="page nar"><div class="card r0"><span class="ava xl">${initial(m.name)}</span><div><h1>${esc(m.name)}</h1><span class="mut">@${esc(m.username)}${m.role !== 'user' ? ', ' + ROLES[m.role] : ''}</span></div></div>
     <div class="card lis">${row('#/elonlarim', 'list', 'E’lonlarim')}${row('#/saqlangan', 'heart', 'Saqlangan uylar')}${row('#/sherik/anketa', 'mate', 'Xonadosh anketam')}${row('#/chat/support', 'chat', 'Adminga yozish')}${isStaff() ? row('#/admin', 'shield', isAdmin() ? 'Admin panel' : 'Moderator paneli') : ''}${row('#/qoidalar', 'info', 'Qoidalar va maxfiylik')}</div>
     <form class="card col" id="pf"><h2>Ma’lumotlarim</h2>${field('Ism', `<input class="inp" name="name" maxlength="40" required value="${esc(m.name)}">`)}<div class="fld"><span>Siz kimsiz?</span>${seg('kind', { student: 'Talaba', owner: 'Uy egasi' }, m.kind)}</div>${field('Telefon', `<input class="inp" name="phone" type="tel" required value="${esc(phoneFmt(m.phone))}">`, 'Boshqalarga ko‘rinmaydi. E’londa alohida raqam yoziladi.')}${field('Telegram (shart emas)', `<input class="inp" name="telegram" placeholder="@nom" value="${m.telegram ? '@' + esc(m.telegram) : ''}">`)}${field('Universitet', uniSelect(m.university))}<button class="btn pri">Saqlash</button></form>
-    <form class="card col" id="pw"><h2>Parolni almashtirish</h2>${field('Yangi parol', '<input class="inp" name="p" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>', 'Kamida 8 belgi.')}<button class="btn sec">Almashtirish</button></form>
+    <form class="card col" id="pw"><h2>Parolni almashtirish</h2>${field('Yangi parol', pwInput('name="p" minlength="8" maxlength="72" autocomplete="new-password" required'), 'Kamida 8 belgi.')}<button class="btn sec">Almashtirish</button></form>
     <div class="card col"><button class="btn sec" id="out">Chiqish</button>${m.role === 'boss' ? '' : '<button class="lnk dng" id="del">Hisobimni o‘chirish</button>'}</div></div>`);
-  $('#pf').onsubmit = e => { e.preventDefault(); const v = formData(e.target), phone = phoneNorm(v.phone); if (!phone) return toast(ERR.bad_phone, true); busy($('#pf .pri'), async () => { await rpc('update_profile', { p: { ...v, phone } }); await loadMe(); toast('Saqlandi'); render(); }); };
+  $('#pf').onsubmit = e => { e.preventDefault(); const v = formData(e.target), phone = phoneNorm(v.phone); if (!phone) return fieldErr(e.target, 'phone', ERR.bad_phone); busy($('#pf .pri'), async () => { await rpc('update_profile', { p: { ...v, phone } }); await loadMe(); toast('Saqlandi'); render(); }); };
   $('#pw').onsubmit = e => { e.preventDefault(); busy($('#pw .btn'), async () => { const { error } = await SB.auth.updateUser({ password: formData(e.target).p }); if (error) throw error; e.target.reset(); toast('Parol almashtirildi'); }); };
-  $('#out').onclick = async () => { await SB.auth.signOut(); ME = null; SAVED.clear(); HOMES_AT = 0; go('#/'); };
+  $('#out').onclick = async () => { dropDraft(); await SB.auth.signOut(); ME = null; SAVED.clear(); HOMES_AT = 0; go('#/'); };
   if ($('#del')) $('#del').onclick = async () => {
     if (!await ask('Hisobni o‘chirasizmi?', 'E’lonlaringiz, anketangiz va suhbatlaringiz butunlay o‘chadi, qaytarib bo‘lmaydi.', 'Butunlay o‘chirish', true)) return;
     busy($('#del'), async () => { await removePhotos((await rpc('my_listings')).flatMap(l => l.photos)); await rpc('delete_my_account'); await SB.auth.signOut().catch(() => { }); ME = null; toast('Hisob o‘chirildi'); go('#/'); });
   };
 });
 const removePhotos = async ps => { if (ps.length) await SB.storage.from('photos').remove(ps); };
+
+// ---------- qoralama: yarim qolgan e'lon shu qurilmada saqlanadi (rasmlarsiz) ----------
+const draftKey = () => 'qoralama:' + ME?.id;
+const readDraft = () => { try { const d = JSON.parse(localStorage.getItem(draftKey())); return d && Date.now() - d.t < 7 * 864e5 ? d : null; } catch { return null; } };
+const dropDraft = () => { try { localStorage.removeItem(draftKey()); } catch { } };
+function keepDraft(f, pos) {
+  const els = () => [...f.elements].filter(e => e.name && e.type !== 'file'), d = readDraft();
+  if (d) {
+    for (const e of els()) { const v = d.v[e.name]; if (v === undefined) continue; if (e.type === 'radio') e.checked = v === e.value; else if (e.type === 'checkbox') e.checked = Array.isArray(v) && v.includes(e.value); else e.value = v; }
+    const n = document.createElement('p'); n.className = 'note'; n.innerHTML = `${ic('info', 20)}<span>Oldin boshlagan e’loningiz tiklandi, rasmlarni qayta qo‘shing. <button type="button" class="tl">Boshidan boshlash</button></span>`; f.firstElementChild.after(n); $('.tl', n).onclick = () => { dropDraft(); render(); };
+  }
+  let t; const save = () => { clearTimeout(t); t = setTimeout(() => { if (!f.isConnected) return; const v = {}; for (const e of els()) { if (e.type === 'radio') { if (e.checked) v[e.name] = e.value; } else if (e.type === 'checkbox') (v[e.name] ??= []).push(...(e.checked ? [e.value] : [])); else v[e.name] = e.value; } try { localStorage.setItem(draftKey(), JSON.stringify({ t: Date.now(), v, pos: pos() })); } catch { } }, 500); };
+  f.addEventListener('input', save); f.addEventListener('change', save);
+}
 
 // ---------- e'lon berish ----------
 async function shrink(file) {   // 1400px gacha kichraytiradi, GPS va boshqa yashirin ma'lumotlarni olib tashlaydi
@@ -76,14 +90,14 @@ route(/^\/elon(?:\/(\d+))?$/, async ({ a: [id], live }) => {
   // rasmlar: {path} yoki {blob, url}
   let P = v.photos.map(p => ({ path: p })); const removed = [];
   const draw = () => {
-    $('#phs').innerHTML = P.map((p, i) => `<div class="phx"><img src="${p.path ? photoUrl(p.path) : p.url}" alt="${i + 1}-rasm">${i ? `<button type="button" class="mv" data-f="${i}">Muqova</button>` : '<span class="mv">Muqova</span>'}<button type="button" class="icb" data-d="${i}" aria-label="${i + 1}-rasmni olib tashlash">${ic('x', 16)}</button></div>`).join('') + (P.length < 10 ? `<label class="phx add">${ic('cam', 26)}<span>Rasm qo‘shish</span><input type="file" accept="image/*" multiple id="pfile"></label>` : '');
+    $('#phs').innerHTML = P.map((p, i) => `<div class="phx"><img src="${p.path ? photoUrl(p.path) : p.url}" alt="${i + 1}-rasm">${i ? `<button type="button" class="mv" data-f="${i}">Muqova qilish</button>` : '<span class="mv">Muqova</span>'}<button type="button" class="icb" data-d="${i}" aria-label="${i + 1}-rasmni olib tashlash">${ic('x', 16)}</button></div>`).join('') + (P.length < 10 ? `<label class="phx add">${ic('cam', 26)}<span>Rasm qo‘shish</span><input type="file" accept="image/*" multiple id="pfile"></label>` : '');
     const pf = $('#pfile'); if (pf) pf.onchange = async () => { const fs = [...pf.files].slice(0, 10 - P.length); for (const x of fs) { try { const blob = await shrink(x); P.push({ blob, url: URL.createObjectURL(blob) }); draw(); } catch { toast(`“${x.name}” rasmini o‘qib bo‘lmadi.`, true); } } };
   };
   $('#phs').onclick = e => { const d = e.target.closest('[data-d]'), s = e.target.closest('[data-f]'); if (d) { const x = P.splice(+d.dataset.d, 1)[0]; if (x.path) removed.push(x.path); draw(); } if (s) { P.unshift(P.splice(+s.dataset.f, 1)[0]); draw(); } }; draw();
   // joy tanlash
-  let pos = L ? { lat: L.x_lat, lon: L.x_lon } : null, streetTouched = !!L; f.street.oninput = () => { streetTouched = true; };
+  const D = L ? null : readDraft(); let pos = L ? { lat: L.x_lat, lon: L.x_lon } : D?.pos || null, streetTouched = !!(L || D?.v?.street); f.street.oninput = () => { streetTouched = true; };
   if (MAP_OK) {
-    const m = newMap($('#pm'), pos ? { center: [pos.lon, pos.lat], zoom: 17 } : { zoom: 12 }); onLeave(() => m.remove()); m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    const m = newMap($('#pm'), pos ? { center: [pos.lon, pos.lat], zoom: 17 } : { zoom: 11.5 }); onLeave(() => m.remove()); m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     m.on('moveend', e => {
       if (!e.originalEvent && !m._mine) return; m._mine = false; const c = m.getCenter(); if (m.getZoom() < 14.5) return; pos = { lat: +c.lat.toFixed(6), lon: +c.lng.toFixed(6) };
       const dk = districtAt(pos.lon, pos.lat), out = !OPEN_D.includes(dk); if (!out) f.elements.district.value = dk; $('#dwarn').hidden = !out; if (out) $('#dwarn').textContent = `Belgi ${dk ? DIST[dk].name + ' tumanida' : 'Toshkentdan tashqarida'} turibdi. Hozircha Mirzo Ulug‘bek va Yunusobod ochiq.`;
@@ -91,23 +105,24 @@ route(/^\/elon(?:\/(\d+))?$/, async ({ a: [id], live }) => {
     });
     $('#ploc').onclick = e => { const b = e.currentTarget; b.classList.add('wait'); navigator.geolocation?.getCurrentPosition(p => { b.classList.remove('wait'); m._mine = true; m.jumpTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 17 }); }, () => { b.classList.remove('wait'); toast('Joylashuvga ruxsat berilmadi.', true); }, { enableHighAccuracy: true, timeout: 10000 }); };
   } else $('#pm').innerHTML = '<p class="mut pad">Xarita bu brauzerda ochilmadi. E’lonni Chrome yoki Safari orqali bering.</p>';
+  if (!L) keepDraft(f, () => pos);
   f.onsubmit = e => {
     e.preventDefault(); const x = formData(f), phone = phoneNorm(x.phone), price = digits(x.price);
     if (P.length < 3) { $('#phs').scrollIntoView({ block: 'center' }); return toast(ERR.need_photos, true); } if (!pos) { $('#pm').scrollIntoView({ block: 'center' }); return toast('Xaritani uyingizgacha yaqinlashtirib, belgini uy ustiga qo‘ying.', true); }
-    if (!$('#dwarn').hidden) { $('#pm').scrollIntoView({ block: 'center' }); return toast($('#dwarn').textContent, true); } if (!x.district) return toast('Tumanni tanlang.', true); if (!x.gender) return toast('Uy kimga ekanini tanlang.', true); if (!phone) return toast(ERR.bad_phone, true); if (price < 1e5) return toast('Narxni so‘mda to‘liq yozing, masalan 1 200 000.', true);
-    if (+x.places_free > +x.places_total) return toast('Bo‘sh joy jami kishidan ko‘p bo‘lmaydi.', true); if (+x.floor > +x.floors) return toast('Qavat uy qavatidan baland bo‘lmaydi.', true);
+    if (!$('#dwarn').hidden) { $('#pm').scrollIntoView({ block: 'center' }); return toast($('#dwarn').textContent, true); } if (!x.district) return fieldErr(f, 'district', 'Tumanni tanlang.'); if (price < 1e5) return fieldErr(f, 'price', 'Narxni so‘mda to‘liq yozing, masalan 1 200 000.'); if (!x.gender) return fieldErr(f, 'gender', 'Uy kimga ekanini tanlang.'); if (!phone) return fieldErr(f, 'phone', ERR.bad_phone);
+    if (+x.places_free > +x.places_total) return fieldErr(f, 'places_free', 'Jami kishidan ko‘p bo‘lmaydi.'); if (+x.floor > +x.floors) return fieldErr(f, 'floor', 'Uy qavatidan baland bo‘lmaydi.');
     busy($('#esub'), async () => {
       const b = $('#esub'), t = b.textContent; try {
         for (const [i, p] of P.entries()) if (!p.path) { b.textContent = `Rasm yuklanmoqda: ${i + 1} / ${P.length}`; const path = `${ME.id}/${crypto.randomUUID()}.${p.blob.type === 'image/webp' ? 'webp' : 'jpg'}`; const { error } = await SB.storage.from('photos').upload(path, p.blob, { contentType: p.blob.type, cacheControl: '31536000' }); if (error) throw new Error('bad_photo'); p.path = path; }
         const nid = await rpc('save_listing', { p_id: L ? L.id : null, p: { ...pos, photos: P.map(p => p.path), amenities: $$('[name=am]:checked', f).map(c => c.value), habits: Object.fromEntries(['sleep', 'clean', 'smoke', 'guests'].map(k => [k, x['h_' + k]]).filter(y => y[1])), utilities: !!x.utilities, price, deposit: digits(x.deposit), phone, district: x.district, gender: x.gender, street: x.street, address: x.address, places_free: +x.places_free, places_total: +x.places_total, rooms: +x.rooms, floor: +x.floor, floors: +x.floors, min_months: +x.min_months, free_from: x.free_from, who_lives: x.who_lives, description: x.description, owner_name: x.owner_name } });
-        await removePhotos(removed).catch(() => { }); toast(`E’lon №${nid} tekshiruvga yuborildi`); HOMES_AT = 0; go('#/elonlarim');
+        if (!L) dropDraft(); await removePhotos(removed).catch(() => { }); toast(`E’lon №${nid} tekshiruvga yuborildi`); HOMES_AT = 0; go('#/elonlarim');
       } finally { b.textContent = t; }
     });
   };
 });
 
 // ---------- e'lonlarim ----------
-const STAT = { pending: ['Tekshiruvda', 'or'], active: ['Saytda', 'gn'], rejected: ['Qabul qilinmadi', 'rd'], archived: ['Yopilgan', 'gr'] };
+const STAT = { pending: ['Tekshiruvda', 'bl'], active: ['Saytda', 'gn'], rejected: ['Qabul qilinmadi', 'rd'], archived: ['Yopilgan', 'gr'] };
 route(/^\/elonlarim$/, async ({ live }) => {
   if (!ME) return toLogin(); const ls = await rpc('my_listings'); if (!live()) return;
   view(`<div class="page nar"><div class="ph1"><h1>E’lonlarim</h1><a class="btn sm acc" href="#/elon">${ic('plus', 18)}Yangi</a></div>${ls.map(l => { const [t, c] = l.expired && l.status === 'active' ? ['Muddati tugagan', 'rd'] : STAT[l.status], soon = l.status === 'active' && new Date(l.expires_at) < Date.now() + 7 * 864e5;
@@ -141,10 +156,14 @@ function mateScore(a, b) {   // 100 ballik moslik; sabablarini ham qaytaradi
   if (!a.districts.length || !b.districts.length || a.districts.some(x => b.districts.includes(x))) { s += 10; if (a.districts.some(x => b.districts.includes(x))) yes.push('tuman'); } else no.push('tuman');
   if (a.university === b.university) { s += 10; yes.unshift('universitet'); } return { s: Math.round(s), yes, no };
 }
+// anketasi yo'q odamga: nima bo'lishini oldindan ko'rsatamiz
+const mateIntro = (lead, btns) => `<div class="page"><div class="mint"><div class="col g22"><div><h1>O‘zingizga mos xonadosh toping</h1><p class="mut sub">${lead}</p></div>
+  <ol class="steps"><li><b>14 ta savolga javob bering</b><span>Uyqu, tozalik, chekish, budjet, universitet. 2 daqiqa, bepul.</span></li><li><b>Moslik foizini ko‘ring</b><span>Kim bilan nimangiz bir xil, nimangiz farq qilishi yozib qo‘yiladi. Faqat bir xil jinsdagilar chiqadi.</span></li><li><b>Shu yerda yozishing</b><span>Telefon raqamingiz hech kimga ko‘rinmaydi.</span></li></ol><div class="mbt">${btns}</div></div>
+  <div class="card col mate" aria-label="Namuna natija"><div class="r0"><span class="ava">M</span><div><b>Madina, 19 yosh</b><span class="mut">TATU, 2-kurs</span></div><span class="sc hi">87%</span></div><p>Uyni birga qidiradi. 1,2 mln so‘mgacha, Mirzo Ulug‘bek. Hozirdan, 6 oyga.</p><ul class="hb2"><li><span>Uyqu</span>23:00 gacha</li><li><span>Tozalik</span>Har kuni</li><li><span>Chekish</span>Yo‘q</li><li><span>Mehmon</span>Kamdan-kam</li></ul><p class="mut sm">Mos: universitet, tozalik, chekish, budjet. Farq: uyqu.</p><span class="tag gr" style="align-self:flex-start">Namuna, haqiqiy odam emas</span></div></div></div>`;
 route(/^\/sherik$/, async ({ live }) => {
-  if (!ME) return view(`<div class="page nar"><div class="card empty"><h1>Xonadosh toping</h1><p class="mut">14 savolga javob berasiz, sayt odatlari, budjeti va universiteti mos talabalarni foizi bilan ko‘rsatadi. Anketalar faqat ro‘yxatdan o‘tgan, bir xil jinsdagilarga ko‘rinadi. Bepul.</p><a class="btn pri" href="#/royxat">Ro‘yxatdan o‘tish</a><a class="btn sec" href="#/kirish">Kirish</a></div></div>`);
-  view('<div class="page"><div class="boot">Yuklanmoqda…</div></div>'); const r = await rpc('list_mates'); if (!live()) return; const m = r.mine;
-  if (!m) return view(`<div class="page nar"><div class="card empty"><h1>Xonadosh toping</h1><p class="mut">${r.count ? `Hozir ${r.count} ta ${ME.gender === 'q' ? 'qiz' : 'yigit'} xonadosh qidiryapti. ` : ''}Boshqalarni ko‘rish uchun avval o‘z anketangizni to‘ldiring, 2 daqiqa.</p><a class="btn pri" href="#/sherik/anketa">Anketani to‘ldirish</a></div></div>`);
+  if (!ME) return view(mateIntro('Odatlari, budjeti va universiteti sizga yaqin talabalar foizi bilan chiqadi.', '<a class="btn pri" href="#/royxat">Ro‘yxatdan o‘tish</a><a class="btn sec" href="#/kirish">Hisobim bor</a>'));
+  view(`<div class="page"><h1>Xonadosh</h1>${skel(3)}</div>`); const r = await rpc('list_mates'); if (!live()) return; const m = r.mine;
+  if (!m) return view(mateIntro(r.count ? `Hozir ${r.count} ta ${ME.gender === 'q' ? 'qiz' : 'yigit'} xonadosh qidiryapti. Ularni ko‘rish uchun anketangizni to‘ldiring.` : 'Odatlari, budjeti va universiteti sizga yaqin talabalar foizi bilan chiqadi.', '<a class="btn pri" href="#/sherik/anketa">Anketani to‘ldirish</a>'));
   const l = r.list.map(x => ({ x, ...mateScore(m, x) })).sort((a, b) => b.s - a.s);
   view(`<div class="page"><div class="ph1"><h1>Xonadosh</h1><a class="btn sm sec" href="#/sherik/anketa">Anketam</a></div>${m.active ? '' : `<p class="note">${ic('info', 20)}<span>Anketangiz yashirilgan, boshqalar sizni ko‘rmaydi. <a href="#/sherik/anketa">Yoqish</a></span></p>`}
     ${l.length ? `<div class="grid">${l.map(({ x, s, yes, no }) => `<article class="card col mate"><div class="r0"><span class="ava">${initial(x.name)}</span><div><b>${esc(x.name)}, ${x.age} yosh</b><span class="mut">${esc(x.university)}, ${x.course}-kurs</span></div><span class="sc ${s >= 75 ? 'hi' : s >= 50 ? 'md' : ''}">${s}%</span></div>
@@ -164,7 +183,7 @@ route(/^\/sherik\/anketa$/, async ({ live }) => {
     <section class="card col">${field('Kelisha olmaydigan bitta narsangiz', `<input class="inp" name="must" maxlength="120" value="${esc(m.must || '')}" placeholder="Uyda chekilmasin">`)}${field('Yana nima aytasiz (shart emas)', `<textarea name="about" rows="3" maxlength="300">${esc(m.about || '')}</textarea>`, 'Telefon va manzil yozmang.')}</section>
     <button class="btn pri">Saqlash va mos odamlarni ko‘rish</button>${r.mine ? `<button type="button" class="btn sec" id="hid">${m.active ? 'Anketani yashirish' : 'Anketani yoqish'}</button>` : ''}</form></div>`);
   const f = $('#mf'); priceInput(f.budget);
-  f.onsubmit = e => { e.preventDefault(); const v = formData(f); for (const k in HABITS) if (!v[k]) return toast(`“${HABITS[k][0]}” savoliga javob bering.`, true); if (digits(v.budget) < 1e5) return toast('Budjetni so‘mda to‘liq yozing.', true); busy($('#mf .pri'), async () => { await rpc('save_mate', { p: { ...v, has_home: v.has_home === 'true', budget: digits(v.budget), districts: $$('[name=ds]:checked', f).map(x => x.value) } }); toast('Anketa saqlandi'); go('#/sherik'); }); };
+  f.onsubmit = e => { e.preventDefault(); const v = formData(f); for (const k in HABITS) if (!v[k]) return fieldErr(f, k, 'Birini tanlang.'); if (digits(v.budget) < 1e5) return fieldErr(f, 'budget', 'Budjetni so‘mda to‘liq yozing, masalan 1 200 000.'); busy($('#mf .pri'), async () => { await rpc('save_mate', { p: { ...v, has_home: v.has_home === 'true', budget: digits(v.budget), districts: $$('[name=ds]:checked', f).map(x => x.value) } }); toast('Anketa saqlandi'); go('#/sherik'); }); };
   if ($('#hid')) $('#hid').onclick = e => busy(e.currentTarget, async () => { await rpc('set_mate_active', { p_on: !m.active }); toast(m.active ? 'Anketa yashirildi' : 'Anketa yoqildi'); render(); });
 });
 

@@ -18,6 +18,7 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 | `map.js` | MapLibre uslubi, `HM`: uzoqda (`zoom < ZD`) tumanlar va statistikasi, yaqinda pin va klaster; `enter/city/flight` silliq uchish; OSRM piyoda vaqt va yo'l |
 | `homes.js` | Xarita sahifasi, ro'yxat, katalog (`F`, `matchHomes`, `catForm`), uy sahifasi, saqlanganlar |
 | `account.js` | Kirish, ro'yxatdan o'tish, profil, e'lon berish, e'lonlarim, reklama, xonadosh anketasi, qoidalar |
+| `manifest.webmanifest`, `icon-*.png`, `og.png`, `404.html` | Telefon ekraniga qo'shish, havola ulashilganda chiqadigan rasm, noto'g'ri havola sahifasi |
 | `chat.js`, `admin.js` | Suhbatlar; admin va moderator paneli |
 | `sql/01..05` | Bazaning to'liq sxemasi. Tartib bilan ishga tushiriladi. `04_grants.sql` har yangi funksiyadan keyin yangilanadi |
 | `supabase/functions/signup` | Hisob ochish (email yo'q, `login@ijara.invalid`) |
@@ -33,6 +34,15 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 8. Namuna e'lonlar (`demo = true`) doim "Namuna" deb belgilanadi, soxta telefon qo'yilmaydi.
 9. CSS/JS o'zgarsa, `index.html` dagi `?v=` raqamini oshiring. Push'dan oldin `node --check *.js`.
 10. Metro yoki universitet qo'shilsa, `id` ni keyin o'zgartirmang; Admin > Sozlamalar > "Hammasini qayta hisoblash".
+
+## Dizayn qoidalari
+- Ranglar faqat `style.css` boshidagi o'zgaruvchilardan: `--pri` ko'k (asosiy tugma, tanlangan narsa), `--ink` siyoh (matn, Katalog tugmasi, xarita pinlari), `--ok` yashil (bo'sh joy, tekshirilgan), `--ad` sariq **faqat reklama**, `--bad` qizil (xato, o'chirish), `--metro` metro belgisi. Xaritadagi ko'k `map.js` da alohida yozilgan (`#1D4ED8`).
+- Har ekranda bitta to'liq ko'k tugma (`btn pri`). Ikkinchisi `sec` (kulrang), tepadagi "E'lon berish" `ton` (och ko'k). Tanlangan holat: och ko'k fon + ko'k chegara.
+- Shrift Onest. Narxlarga `tabular-nums` qo'ymang ("1 ,2 mln" bo'lib qoladi). Gradient, shisha effekt, emoji yo'q. Soya faqat xarita ustidagi narsalarda.
+- Bosiladigan narsa kamida 44px. `:hover` faqat `@media(hover:hover)` ichida.
+- Xato maydonning ostida chiqadi: `fieldErr(form, 'nomi', 'matn')`. Server xatosi qaysi maydonga tegishli ekani `core.js` dagi `FIELD` da.
+- `.ld` klassi band (xarita yuklanmoqda yozuvi). `document.title` sahifadagi `h1` dan olinadi (`data-t` bo'lsa, undan).
+- Logo o'zgarsa: `logo.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest`.
 
 ## Rollar
 `user` < `moderator` (barcha suhbatlarni faqat o'qiydi, "Adminga bildirish" tugmasi) < `admin` (hamma narsa, moderator tayinlaydi) < `boss` (bosh admin: adminlarni faqat u tayinlaydi, unga hech kim tegolmaydi).

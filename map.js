@@ -29,13 +29,13 @@ const mapStyle = () => {
       { id: 'rail', ...src, 'source-layer': 'transportation', type: 'line', minzoom: 12, filter: ['all', isc('rail'), ['!=', ['get', 'brunnel'], 'tunnel']], paint: { 'line-color': '#9C9FA6', 'line-width': w(12, 1, 16, 3) } },
       { id: 'rail-d', ...src, 'source-layer': 'transportation', type: 'line', minzoom: 13, filter: ['all', isc('rail'), ['!=', ['get', 'brunnel'], 'tunnel']], paint: { 'line-color': '#FFFFFF', 'line-width': w(12, .5, 16, 1.8), 'line-dasharray': [4, 4] } },
       { ...fill('building', 'building', '#EAE5DD', null, { 'fill-outline-color': '#D9D2C6', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.6, 0, 14.2, 1] }), minzoom: 13.6 },
-      { id: 'd-fill', type: 'fill', source: 'dist', paint: { 'fill-color': ['case', ['>', ['coalesce', ['feature-state', 'n'], 0], 0], '#FF7A2F', '#7C86A3'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], ZD - .5, ['case', ['boolean', ['feature-state', 'hover'], false], .55, ['coalesce', ['feature-state', 'o'], .1]], ZD + .5, 0] } },
-      { id: 'd-mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#12213F', 'fill-opacity': .13 } },
-      { id: 'd-line', type: 'line', source: 'dist', layout: { 'line-join': 'round' }, paint: { 'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#12213F', '#5B6788'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['case', ['boolean', ['feature-state', 'hover'], false], 3.5, 1.2], 12, ['case', ['boolean', ['feature-state', 'hover'], false], 4, 1.8]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], ZD, .95, 13.5, .4] } },
-      { id: 'd-on', type: 'line', source: 'dist', filter: ['==', ['get', 'k'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': '#E4570F', 'line-width': 4 } },
+      { id: 'd-fill', type: 'fill', source: 'dist', paint: { 'fill-color': ['case', ['>', ['coalesce', ['feature-state', 'n'], 0], 0], '#1D4ED8', '#7C86A3'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], ZD - .5, ['case', ['boolean', ['feature-state', 'hover'], false], .55, ['coalesce', ['feature-state', 'o'], .1]], ZD + .5, 0] } },
+      { id: 'd-mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#0F172A', 'fill-opacity': .13 } },
+      { id: 'd-line', type: 'line', source: 'dist', layout: { 'line-join': 'round' }, paint: { 'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#0F172A', '#5B6788'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['case', ['boolean', ['feature-state', 'hover'], false], 3.5, 1.2], 12, ['case', ['boolean', ['feature-state', 'hover'], false], 4, 1.8]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], ZD, .95, 13.5, .4] } },
+      { id: 'd-on', type: 'line', source: 'dist', filter: ['==', ['get', 'k'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': '#1D4ED8', 'line-width': 4 } },
       { id: 'walk-c', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#FFFFFF', 'line-width': 9 } },
-      { id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#E4570F', 'line-width': 5, 'line-dasharray': [.1, 1.8] } },
-      { id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': '#FF7A2F', 'fill-opacity': .2 } }, { id: 'zone-l', type: 'line', source: 'zone', paint: { 'line-color': '#E4570F', 'line-width': 2 } },
+      { id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1D4ED8', 'line-width': 5, 'line-dasharray': [.1, 1.8] } },
+      { id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': '#1D4ED8', 'fill-opacity': .18 } }, { id: 'zone-l', type: 'line', source: 'zone', paint: { 'line-color': '#1D4ED8', 'line-width': 2 } },
       { id: 'hn', ...src, 'source-layer': 'housenumber', type: 'symbol', minzoom: 15.6, layout: { 'text-field': ['get', 'housenumber'], 'text-font': ['Noto Sans Regular'], 'text-size': 10.5 }, paint: { 'text-color': '#A39C8E' } },
       { id: 'road-n', ...src, 'source-layer': 'transportation_name', type: 'symbol', minzoom: 13, filter: ['all', ['has', 'name'], ['!', ['in', 'treet', ['to-string', nm]]]], layout: { 'symbol-placement': 'line', 'text-field': nm, 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 13.5] }, paint: { 'text-color': '#6F6A5E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.4 } },
       { id: 'poi', ...src, 'source-layer': 'poi', type: 'symbol', minzoom: 15, filter: ['all', ['has', 'name'], ['<=', ['get', 'rank'], 25], ['!', isc('railway', 'bus')], ['!', ['in', 'treet', ['to-string', nm]]]], layout: { 'text-field': nm, 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-max-width': 8, 'text-padding': 6 }, paint: { 'text-color': '#7A7466', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.3 } },
@@ -192,6 +192,13 @@ const HM = {
     this.put(b, c);
   },
   async route(h, st) { const n = this.rn = (this.rn || 0) + 1; await lineTo(this.map, null); if (!h || !st) return null; try { const r = await walkRoute(h, ST[st]); if (n === this.rn) await lineTo(this.map, r.coords); return r; } catch { return null; } },
+  // uy va bekat birga ko'rinsin, ochilgan karta ularni yopib qo'ymasin
+  pair(h, s, card = 0) {
+    const W = this.el.clientWidth, H = this.el.clientHeight, wide = W > 760, pad = wide ? { top: 150, bottom: 60, left: 450, right: 80 } : { top: 185, bottom: Math.min(card + 44, H - 185 - 90), left: 56, right: 56 };
+    const cam = this.map.cameraForBounds(new maplibregl.LngLatBounds().extend([h.lon, h.lat]).extend([s.lon, s.lat]), { padding: pad, maxZoom: 15.4 });
+    if (!cam || cam.zoom < 12.3) return this.fly(h, 14.4, wide ? 0 : -130);
+    const c = maplibregl.LngLat.convert(cam.center); Math.abs(cam.zoom - this.map.getZoom()) < 1.4 ? this.map.easeTo({ center: c, zoom: cam.zoom, duration: 600 }) : this.flight(c, cam.zoom);
+  },
   fly(p, zoom, dy = 0) {
     const z = Math.max(this.map.getZoom(), zoom); if (z - this.map.getZoom() < 1.4) return this.map.easeTo({ center: [p.lon, p.lat], zoom: z, offset: [0, dy], duration: 600 });
     const c = maplibregl.MercatorCoordinate.fromLngLat([p.lon, p.lat]); c.y -= dy / (512 * 2 ** z); this.flight(c.toLngLat(), z);
@@ -203,6 +210,8 @@ const HM = {
   }
 };
 // kichik xarita: uy sahifasi (doira) yoki admin (aniq nuqta)
+// yo'l, bekat va uy doirasi birga ko'rinsin
+function fitWalk(m, h, coords, o = {}) { const bb = new maplibregl.LngLatBounds(), z = circle(h.lat, h.lon); [...coords, ...(z.features?.[0] || z).geometry.coordinates[0]].forEach(c => bb.extend(c)); m.fitBounds(bb, { padding: { top: 34, bottom: 34, left: 46, right: 46 }, maxZoom: 16, ...o }); }
 function miniMap(el, h, { exact, st } = {}) {
   if (!MAP_OK) { el.innerHTML = '<p class="mut pad">Xarita bu brauzerda ochilmadi.</p>'; return null; }
   const m = newMap(el, { center: [h.lon, h.lat], zoom: 15, scrollZoom: false, cooperativeGestures: false });
@@ -210,6 +219,6 @@ function miniMap(el, h, { exact, st } = {}) {
   if (exact) new maplibregl.Marker({ color: '#C8102E' }).setLngLat(exact).addTo(m);
   for (const s of STATIONS) if (Math.abs(s.lat - h.lat) < .03 && Math.abs(s.lon - h.lon) < .04) { const d = document.createElement('div'); d.className = 'stm z ' + s.t; d.innerHTML = `${mark(s)}<span>${esc(s.name)}</span>`; new maplibregl.Marker({ element: d, anchor: 'top', offset: [0, -13] }).setLngLat([s.lon, s.lat]).addTo(m); }
   onLeave(() => m.remove());
-  if (st) walkRoute(h, ST[st]).then(r => { lineTo(m, r.coords); const bb = new maplibregl.LngLatBounds(); r.coords.forEach(c => bb.extend(c)); m.fitBounds(bb, { padding: 44, maxZoom: 16, duration: 0 }); }).catch(() => { });
+  if (st) walkRoute(h, ST[st]).then(r => { lineTo(m, r.coords); fitWalk(m, h, r.coords, { duration: 0 }); }).catch(() => { });
   return m;
 }
