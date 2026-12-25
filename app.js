@@ -3,7 +3,7 @@
 addEventListener('hashchange', render);
 document.querySelector('.skip').onclick = e => { e.preventDefault(); $('#view').focus(); };
 (async () => {
-  await Promise.all([loadMe(), loadSettings()]).catch(e => console.error(e));
+  await Promise.all([LANG_READY, loadMe(), loadSettings()]).catch(e => console.error(e));
   render();
   // boshqa oynada chiqib ketilsa yoki kirilsa, holat yangilanadi
   SB.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && ME) { ME = null; setTimeout(render, 0); } });

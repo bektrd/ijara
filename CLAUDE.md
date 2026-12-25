@@ -12,6 +12,7 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 | `index.html` | Qobiq, CSP, kutubxonalar (aniq versiya + integrity) |
 | `style.css` | Butun dizayn. Telefon asosiy, 900px dan kompyuter ko'rinishi |
 | `config.js` | Nomi, Supabase manzili va ochiq (publishable) kalit |
+| `i18n.js`, `ru.js` | Uch til: `T()`, `kir()` (lotin → kirill, avtomatik), ruscha lug'at va qoliplar |
 | `data.js` | Metro va universitetlar (haqiqiy koordinata), lug'atlar, tekshiruv ro'yxati, shikoyat sabablari |
 | `districts.js` | 12 tumanning haqiqiy chegarasi (OpenStreetMap), `districtAt(lon, lat)`, `OPEN_D` |
 | `core.js` | `esc`, `rpc`, xato matnlari (`ERR`), oynalar, router (`route`, `render`), menyu (`chrome`) |
@@ -21,6 +22,7 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 | `manifest.webmanifest`, `icon-*.png`, `og.png`, `404.html` | Telefon ekraniga qo'shish, havola ulashilganda chiqadigan rasm, noto'g'ri havola sahifasi |
 | `chat.js`, `admin.js` | Suhbatlar; admin va moderator paneli |
 | `sql/01..05` | Bazaning to'liq sxemasi. Tartib bilan ishga tushiriladi. `04_grants.sql` har yangi funksiyadan keyin yangilanadi |
+| `sql/yangilanish/*.sql` | Jonli bazaga ishga tushirilgan o'zgarishlar (tarix). Yangi baza uchun kerak emas |
 | `supabase/functions/signup` | Hisob ochish (email yo'q, `login@ijara.invalid`) |
 
 ## Qoidalar
@@ -35,6 +37,12 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 9. CSS/JS o'zgarsa, `index.html` dagi `?v=` raqamini oshiring. Push'dan oldin `node --check *.js`.
 10. Metro yoki universitet qo'shilsa, `id` ni keyin o'zgartirmang; Admin > Sozlamalar > "Hammasini qayta hisoblash".
 
+## Uch til (O'ZB, РУС, ЎЗБ)
+- Kodda hamma matn **o'zbek lotinida** yoziladi. Ekranga chiqayotganda `i18n.js` o'zi o'giradi: kirill avtomatik, ruscha `ru.js` dan.
+- Yangi yoki o'zgargan matnni **`ru.js` ga ham qo'shing**: o'zgarmas matn `RU` ga, ichida son/ism/sana bo'lsa `RUP` ga qolip qilib (`{n} ta uy`). Umumiy qoliplar (`{s}, {n} so‘m`) oxirida turadi. Lug'atda yo'q matn o'zbekcha qolib ketadi. Tekshirish: saytni ruscha ochib, konsolda `[...MISS]`.
+- Odam yozgan xabarlar `data-raw` ichida, tarjima qilinmaydi. Bazadagi avtomatik xabarlar (`private.notify`) `sysT()` orqali, matni o'zgarsa `ru.js` dagi qolipini ham o'zgartiring.
+- `<option>` va radio qiymatlarini matndan emas, `value` dan oling (matn tarjima bo'ladi).
+
 ## Dizayn qoidalari
 - Ranglar faqat `style.css` boshidagi o'zgaruvchilardan: `--pri` ko'k (asosiy tugma, tanlangan narsa), `--ink` siyoh (matn, Katalog tugmasi, xarita pinlari), `--ok` yashil (bo'sh joy, tekshirilgan), `--ad` sariq **faqat reklama**, `--bad` qizil (xato, o'chirish), `--metro` metro belgisi. Xaritadagi ko'k `map.js` da alohida yozilgan (`#1D4ED8`).
 - Har ekranda bitta to'liq ko'k tugma (`btn pri`). Ikkinchisi `sec` (kulrang), tepadagi "E'lon berish" `ton` (och ko'k). Tanlangan holat: och ko'k fon + ko'k chegara.
@@ -46,9 +54,16 @@ Foydalanuvchi: Bekzod (GitHub: `bektrd`). Javoblar **o'zbek tilida**, qisqa va s
 
 ## Rollar
 `user` < `moderator` (barcha suhbatlarni faqat o'qiydi, "Adminga bildirish" tugmasi) < `admin` (hamma narsa, moderator tayinlaydi) < `boss` (bosh admin: adminlarni faqat u tayinlaydi, unga hech kim tegolmaydi).
+E'lonni (namunani ham) `admin` va `boss` o'chira oladi: `admin_delete_listing`, egasiga xabar boradi, `admin_log` ga yoziladi. Moderator o'chira olmaydi. Namunalarni foydalanuvchining o'zi aytmaguncha o'chirmang.
 
 ## E'lon yo'li
-Egasi yuboradi (`pending`) → admin 5 ta tekshiruvni belgilaydi → `active`, 30 kun. Tahrir qilinsa yana `pending`. Bir hisobda 3 tagacha faol e'lon.
+Egasi yuboradi (`pending`) → admin 6 ta tekshiruvni belgilaydi (birinchisi: mas'ul shaxsga qo'ng'iroq) → `active`, 30 kun. Tahrir qilinsa yana `pending`. Bir hisobda 3 tagacha faol e'lon.
+
+- **Kimga** (`gender`): `q` qizlarga, `y` yigitlarga, `o` oilaga. "Hammaga" degani yo'q. Oilaga uy butunicha beriladi: narx ham butun uyga, `places_free = places_total`, talabalar narxi bilan qo'shib o'rtacha hisoblanmaydi (`stats`).
+- **Mas'ul shaxs** (`listing_private.resp_name`, `resp_phone`): majburiy, faqat adminlarga ko'rinadi. Ochiq jadvalga chiqarmang.
+
+## Reklama yo'li
+Egasi ariza yuboradi (`new`) → admin tasdiqlaydi (`approved`, to'lov kutiladi) → "To'landi, yoqish" (`active`) → `paused` / `done`; rad etilsa `cancelled`. Hammasi `admin_promo_status` orqali. Saytdagi TOP, VIP va ko'tarish **faqat `active` arizalardan** yig'iladi (`private.sync_promo`), `listings.top_until` ni qo'lda o'zgartirmang. Arizasiz berish: `admin_promo_grant` (to'langan yoki bepul).
 
 ## Hali yo'q
-To'lov tizimi (hozir admin qo'lda yoqadi), Telegram bildirishnoma, rus tili, ilova.
+To'lov tizimi (hozir admin qo'lda yoqadi), Telegram bildirishnoma, ilova.

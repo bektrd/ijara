@@ -6,7 +6,7 @@ const OSRM = 'https://routing.openstreetmap.de/routed-foot';
 
 const ZD = 11.2;   // shundan uzoqda tumanlar, yaqinda uylar ko'rinadi
 const mapStyle = () => {
-  const nm = ['coalesce', ['get', 'name:uz'], ['get', 'name:latin'], ['get', 'name']], src = { source: 'o' };
+  const nm = ['coalesce', ...(LANG === 'ru' ? ['name:ru'] : LANG === 'kr' ? ['name:uz-Cyrl', 'name:ru'] : []).concat('name:uz', 'name:latin', 'name').map(k => ['get', k])], src = { source: 'o' };
   const w = (...s) => ['interpolate', ['exponential', 1.5], ['zoom'], ...s];
   const road = (id, cls, casing, fill, stops, minzoom, extra = 1.6) => {
     const base = { ...src, 'source-layer': 'transportation', type: 'line', minzoom, layout: { 'line-cap': 'round', 'line-join': 'round' }, filter: ['all', ['match', ['get', 'class'], cls, true, false], ['!=', ['get', 'brunnel'], 'tunnel']] };
@@ -47,9 +47,9 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 function newMap(el, o = {}) {
   const st = mapStyle(); st.sources.walk = { type: 'geojson', data: EMPTY }; st.sources.zone = { type: 'geojson', data: EMPTY };
   st.sources.dist = { type: 'geojson', data: DIST_GEO, promoteId: 'k' }; st.sources.mask = { type: 'geojson', data: EMPTY };
-  const m = new maplibregl.Map({ container: el, style: st, ...HOME_VIEW, minZoom: 9, maxZoom: 18.5, maxBounds: [[68.9, 41.05], [69.75, 41.6]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, ...o });
+  const m = new maplibregl.Map({ container: el, style: st, ...HOME_VIEW, minZoom: 9, maxZoom: 18.5, maxBounds: [[68.9, 41.05], [69.75, 41.6]], attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, locale: { 'NavigationControl.ZoomIn': 'Kattalashtirish', 'NavigationControl.ZoomOut': 'Kichiklashtirish', 'Map.Title': 'Xarita', 'Marker.Title': 'Belgi', 'AttributionControl.ToggleAttribution': 'Manbalar' }, ...o });
   m.rdy = new Promise(r => m.once('style.load', r)); m.touchZoomRotate.disableRotation();
-  el.classList.add('ld'); m.once('load', () => el.classList.remove('ld'));
+  el.classList.add('ld'); el.dataset.ld = T('Xarita yuklanmoqda…'); m.once('load', () => el.classList.remove('ld'));
   m.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
   return m;
 }
@@ -79,7 +79,8 @@ const nearest = (h, t, n = 1) => STATIONS.filter(s => (!t || s.t === t) && walkO
 // ---------- asosiy xarita (bir marta yasaladi, sahifalar orasida saqlanadi) ----------
 // Uzoqdan: 12 tuman chegarasi, har birida bo'sh joy va o'rtacha narx. Tuman bosilsa, silliq yaqinlashib uylar ochiladi.
 const CALM = matchMedia('(prefers-reduced-motion: reduce)'), HOVER = matchMedia('(hover: hover)');
-const stats = hs => ({ n: hs.length, joy: hs.reduce((s, h) => s + h.places_free, 0), avg: hs.length ? hs.reduce((s, h) => s + h.price, 0) / hs.length : 0, min: Math.min(...hs.map(h => h.price)), demo: hs.filter(h => h.demo).length });
+// oilaviy uy narxi butun uyga, shuning uchun talabalar narxi bilan qo'shib o'rtacha olinmaydi
+const stats = hs => { const r = hs.filter(h => h.gender !== 'o'), p = r.length ? r : hs; return { n: hs.length, joy: r.reduce((s, h) => s + h.places_free, 0), fam: hs.length - r.length, avg: p.length ? p.reduce((s, h) => s + h.price, 0) / p.length : 0, min: Math.min(...p.map(h => h.price)), demo: hs.filter(h => h.demo).length }; };
 const HM = {
   el: null, map: null, homes: [], st: null, sel: null, zone: null, hov: null, over: true, marks: [], stMarks: new Map(), dl: {}, onPick: null, onStation: null, onMany: null, onZone: null,
   pad() { return innerWidth < 900 ? { top: 132, bottom: 92, left: 12, right: 12 } : { top: 136, bottom: 36, left: 40, right: 80 }; },
@@ -108,19 +109,19 @@ const HM = {
   at(e) { return districtAt(e.lngLat.lng, e.lngLat.lat); },
   set(homes, st, sel) { this.homes = homes; this.st = st; this.sel = sel; this.by = {}; for (const h of homes) (this.by[h.district] ??= []).push(h); this.labels(); this.draw(); },
   labels() {
-    const S = Object.fromEntries(Object.keys(DIST).map(k => [k, stats(this.by[k] || [])])), top = Math.max(1, ...Object.values(S).map(s => s.joy)); this.S = S;
+    const S = Object.fromEntries(Object.keys(DIST).map(k => [k, stats(this.by[k] || [])])), top = Math.max(1, ...Object.values(S).map(s => s.joy + s.fam)); this.S = S;
     for (const [k, d] of Object.entries(DIST)) {
-      const s = S[k], b = this.dl[k], open = OPEN_D.includes(k); b.className = 'dl' + (s.n ? ' has' : ''); b._w = s.joy * 1000 + (open ? 500 : 0);
-      b.innerHTML = `<b>${esc(d.name)}</b>` + (s.n ? `<span><i>${s.joy}</i> joy bo‘sh</span><span>o‘rtacha ${money(s.avg)}</span>` : open ? '<span>mos uy yo‘q</span>' : ''); b.setAttribute('aria-label', `${d.name} tumani: ${s.n ? `${s.n} ta uy, ${s.joy} ta bo‘sh joy, o‘rtacha ${money(s.avg)} so‘m` : 'uy yo‘q'}. Yaqinlashtirish`);
+      const s = S[k], b = this.dl[k], open = OPEN_D.includes(k); b.className = 'dl' + (s.n ? ' has' : ''); b._w = (s.joy + s.fam) * 1000 + (open ? 500 : 0);
+      b.innerHTML = `<b>${esc(d.name)}</b>` + (s.n ? `<span><i>${s.joy ? s.joy + ' joy' : s.fam + ' uy'}</i> ${s.joy ? 'bo‘sh' : 'oilaga'}</span><span>o‘rtacha ${money(s.avg)}</span>` : open ? '<span>mos uy yo‘q</span>' : ''); b.setAttribute('aria-label', `${d.name} tumani: ${s.n ? `${s.n} ta uy, o‘rtacha ${money(s.avg)} so‘m` : 'uy yo‘q'}. Yaqinlashtirish`);
     }
-    this.map.rdy.then(() => { for (const k in S) this.map.setFeatureState({ source: 'dist', id: k }, { n: S[k].n, o: S[k].n ? .2 + .22 * S[k].joy / top : .07 }); });
+    locNow(); this.map.rdy.then(() => { for (const k in S) this.map.setFeatureState({ source: 'dist', id: k }, { n: S[k].n, o: S[k].n ? .2 + .22 * (S[k].joy + S[k].fam) / top : .07 }); });
   },
   // tumanlar ustida: chegarasi yonadi, yonida ma'lumot oynasi
   hover(k, p) {
     if (!this.ok) return;
     if (k !== this.hov) { if (this.hov) this.map.setFeatureState({ source: 'dist', id: this.hov }, { hover: false }); if (k) this.map.setFeatureState({ source: 'dist', id: k }, { hover: true }); this.hov = k; this.map.getCanvas().style.cursor = k ? 'pointer' : '';
-      if (k) { const s = this.S?.[k]; this.tip.innerHTML = `<b>${esc(DIST[k].name)} tumani</b>` + (s?.n ? `<span>${s.n} ta uy, <strong>${s.joy} ta bo‘sh joy</strong></span><span>O‘rtacha narx: <strong>${money(s.avg)} so‘m</strong></span><span>Eng arzoni: ${money(s.min)} so‘m</span>${s.demo ? `<small>${s.demo === s.n ? 'Hammasi' : s.demo + ' tasi'} namuna e’lon</small>` : ''}` : `<span>${OPEN_D.includes(k) ? 'Mos uy yo‘q' : 'Hozircha uy yo‘q, tez orada'}</span>`); } }
-    this.tip.hidden = !k; if (!k) return; const w = this.tip.offsetWidth, h = this.tip.offsetHeight, W = this.el.clientWidth, H = this.el.clientHeight;
+      if (k) { const s = this.S?.[k]; this.tip.innerHTML = `<b>${esc(DIST[k].name)} tumani</b>` + (s?.n ? `<span>${s.n} ta uy${s.joy ? `, <strong>${s.joy} ta bo‘sh joy</strong>` : ''}</span>${s.fam ? `<span>Oilaga: ${s.fam} ta uy</span>` : ''}<span>O‘rtacha narx: <strong>${money(s.avg)} so‘m</strong></span><span>Eng arzoni: ${money(s.min)} so‘m</span>${s.demo ? `<small>${s.demo === s.n ? 'Hammasi' : s.demo + ' tasi'} namuna e’lon</small>` : ''}` : `<span>${OPEN_D.includes(k) ? 'Mos uy yo‘q' : 'Hozircha uy yo‘q, tez orada'}</span>`); } }
+    this.tip.hidden = !k; if (!k) return; locNow(); const w = this.tip.offsetWidth, h = this.tip.offsetHeight, W = this.el.clientWidth, H = this.el.clientHeight;
     this.tip.style.transform = `translate(${Math.round(Math.min(W - w - 8, p.x + 18 + w > W ? p.x - w - 14 : p.x + 18))}px,${Math.round(Math.max(8, Math.min(H - h - 8, p.y + 18)))}px)`;
   },
   level() { const z = this.map.getZoom(), o = z < ZD; this.el.dataset.z = o ? 0 : z < 12.6 ? 1 : z < 13.6 ? 2 : 3; if (o !== this.over) { this.over = o; this.hover(null); if (o) { this.clearMarks(); this.collide(); } } },
@@ -175,7 +176,7 @@ const HM = {
   put(b, at, o) { const w = document.createElement('div'); w.className = 'mw'; w.append(b); if (this.pop) { b.classList.add('pop'); b.style.animationDelay = Math.min(this.marks.length * 45, 500) + 'ms'; } this.marks.push(new maplibregl.Marker({ element: w, ...o }).setLngLat(at).addTo(this.map)); return w; },
   pin(h, on) {
     const t = this.st ? walkOf(h, this.st) : null, b = document.createElement('button'); b.type = 'button'; b.className = 'pin' + (on ? ' on' : '') + (h.is_top || h.is_vip ? ' top' : '');
-    const sub = (this.st ? (t != null ? t + ' daq, ' : '120+ daq, ') : '') + h.places_free + ' joy';
+    const sub = (this.st ? (t != null ? t + ' daq, ' : '120+ daq, ') : '') + (h.gender === 'o' ? 'oilaga' : h.places_free + ' joy');
     b.innerHTML = `<b>${money(h.price)}</b><span>${sub}</span>`; b.setAttribute('aria-label', `${money(h.price)} so‘m, ${h.street}, ${sub}`);
     b.onclick = e => { e.stopPropagation(); this.onPick?.(h); };
     const w = this.put(b, [h.lon, h.lat], { anchor: 'bottom', offset: [0, -5] }); if (on) w.style.zIndex = 5;

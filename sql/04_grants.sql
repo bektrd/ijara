@@ -18,7 +18,8 @@ grant execute on function public.me(), public.update_profile(jsonb), public.dele
   public.set_user_block(uuid, boolean), public.send_report(text, text, text, bigint, uuid, uuid), public.staff_conversations(text), public.staff_conversation(uuid, uuid),
   public.admin_stats(), public.admin_users(text, int, int), public.admin_user(uuid), public.admin_set_role(uuid, text), public.admin_set_gender(uuid, text), public.admin_set_blocked(uuid, boolean),
   public.admin_set_password(uuid, text), public.admin_delete_user(uuid), public.admin_delete_message(bigint), public.admin_listings(text, bigint),
-  public.admin_decide(bigint, boolean, jsonb, text, jsonb), public.admin_set_walk(bigint, jsonb), public.admin_orders(), public.admin_order_set(bigint, boolean), public.admin_reports(),
+  public.admin_decide(bigint, boolean, jsonb, text, jsonb), public.admin_set_walk(bigint, jsonb), public.admin_orders(), public.admin_promo_status(bigint, text, text), public.admin_promo_grant(bigint, text, boolean),
+  public.admin_delete_listing(bigint, text), public.admin_actions(), public.admin_reports(),
   public.admin_report_done(bigint), public.admin_chat_log(), public.admin_set_setting(text, text) to authenticated;
 
 -- faqat server (Edge Function)

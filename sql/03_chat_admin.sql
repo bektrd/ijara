@@ -147,7 +147,7 @@ begin
     'mates', (select count(*) from mates where active), 'messages_day', (select count(*) from messages where created_at > now() - interval '1 day'),
     'phones_day', (select count(*) from phone_views where created_at > now() - interval '1 day'),
     'reports', (select count(*) from reports where status = 'open'), 'orders', (select count(*) from promo_orders where status = 'new'),
-    'income', (select coalesce(sum(price), 0) from promo_orders where status = 'active' and handled_at > now() - interval '30 days'));
+    'income', (select coalesce(sum(price), 0) from promo_orders where paid_at > now() - interval '30 days'));
 end $$;
 
 create or replace function public.admin_users(p_q text default null, p_limit int default 50, p_offset int default 0) returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -208,22 +208,23 @@ create or replace function public.admin_listings(p_status text default 'pending'
 begin
   perform private.need_admin();
   return query select to_jsonb(l) || jsonb_build_object('expired', coalesce(l.expires_at <= now(), false), 'is_top', coalesce(l.top_until > now(), false), 'is_vip', coalesce(l.vip_until > now(), false),
-      'x_lat', x.lat, 'x_lon', x.lon, 'address', x.address, 'phone', x.phone, 'checks', coalesce(x.checks, '{}'), 'reject_reason', x.reject_reason,
+      'x_lat', x.lat, 'x_lon', x.lon, 'address', x.address, 'phone', x.phone, 'resp_name', x.resp_name, 'resp_phone', x.resp_phone, 'checks', coalesce(x.checks, '{}'), 'reject_reason', x.reject_reason,
       'handled_name', h.name, 'u_name', p.name, 'u_username', p.username, 'u_phone', p.phone, 'u_telegram', p.telegram, 'u_kind', p.kind, 'u_since', p.created_at,
-      'same_phone', (select count(*) from listing_private y join listings yl on yl.id = y.listing_id where y.phone = x.phone and yl.id <> l.id and yl.owner is distinct from l.owner),
-      'reports', (select count(*) from reports r where r.listing_id = l.id and r.status = 'open'))
+      'same_phone', (select count(*) from listing_private y join listings yl on yl.id = y.listing_id where (y.phone in (x.phone, x.resp_phone) or y.resp_phone in (x.phone, x.resp_phone)) and yl.id <> l.id and yl.owner is distinct from l.owner),
+      'reports', (select count(*) from reports r where r.listing_id = l.id and r.status = 'open'),
+      'orders', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'pack', o.pack, 'name', k.name, 'price', o.price, 'status', private.promo_status(o.status, o.ends_at), 'ends_at', o.ends_at) order by o.id desc), '[]') from promo_orders o join promo_packs k on k.key = o.pack where o.listing_id = l.id))
     from listings l left join listing_private x on x.listing_id = l.id left join profiles p on p.id = l.owner left join profiles h on h.id = x.handled_by
-    where (p_id is null and l.status = p_status and not l.demo) or l.id = p_id order by l.created_at desc limit 200;
+    where (p_id is null and case when p_status = 'demo' then l.demo else l.status = p_status and not l.demo end) or l.id = p_id order by l.created_at desc limit 200;
 end $$;
 
--- tasdiqlash: beshala tekshiruv belgilanmasa, baza ham ruxsat bermaydi
+-- tasdiqlash: hamma tekshiruv (mas'ul shaxsga qo'ng'iroq ham) belgilanmasa, baza ham ruxsat bermaydi
 create or replace function public.admin_decide(p_id bigint, p_ok boolean, p_checks jsonb default '{}', p_reason text default null, p_walk jsonb default null) returns void language plpgsql security definer set search_path = public, pg_temp as $$
 declare me uuid := private.need_admin(); l listings; k text;
 begin
   select * into l from listings where id = p_id;
   if l.id is null or l.demo then raise exception 'not_found'; end if;
   if p_ok then
-    foreach k in array array['phone','photos','video','doc','price'] loop
+    foreach k in array array['call','phone','photos','video','doc','price'] loop
       if coalesce(p_checks->>k, '') <> 'true' then raise exception 'checks_missing'; end if;
     end loop;
     update listings set status = 'active', published_at = coalesce(published_at, now()), verified_at = now(), expires_at = now() + interval '30 days',
@@ -240,28 +241,95 @@ end $$;
 create or replace function public.admin_set_walk(p_id bigint, p_walk jsonb) returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin perform private.need_admin(); update listings set walk = private.clean_walk(p_walk) where id = p_id; end $$;
 
+-- ---------- reklama: ariza → tasdiq → to'lov → saytda ----------
+create or replace function private.log(p_action text, p_detail text) returns void language sql security definer set search_path = public, pg_temp as $$
+  insert into admin_log(staff, action, detail) values (auth.uid(), p_action, left(p_detail, 400)) $$;
+-- saytdagi TOP, VIP va ko'tarish faqat "active" arizalardan yig'iladi: holat o'zgarsa, sayt ham o'zgaradi
+create or replace function private.sync_promo(p_listing bigint) returns void language sql security definer set search_path = public, pg_temp as $$
+  update listings l set
+    top_until = (select max(o.top_until) from promo_orders o where o.listing_id = l.id and o.status = 'active'),
+    vip_until = (select max(o.vip_until) from promo_orders o where o.listing_id = l.id and o.status = 'active'),
+    raise_from = r.raise_from, raise_count = coalesce(r.raises, 0), raise_every_h = coalesce(r.raise_every_h, 24)
+  from (select 1) one left join lateral (select o.raise_from, k.raises, k.raise_every_h from promo_orders o join promo_packs k on k.key = o.pack
+    where o.listing_id = p_listing and o.status = 'active' and o.raise_from is not null order by o.raise_from desc limit 1) r on true
+  where l.id = p_listing $$;
+
 create or replace function public.admin_orders() returns setof jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   perform private.need_admin();
-  return query select to_jsonb(o) || jsonb_build_object('pack_name', k.name, 'street', l.street, 'u_name', p.name, 'u_phone', p.phone)
-    from promo_orders o join promo_packs k on k.key = o.pack join listings l on l.id = o.listing_id join profiles p on p.id = o.user_id order by (o.status = 'new') desc, o.id desc limit 200;
+  return query select to_jsonb(o) || jsonb_build_object('status', private.promo_status(o.status, o.ends_at), 'pack_name', k.name, 'street', l.street, 'l_status', l.status, 'l_price', l.price, 'photos', l.photos, 'views', l.views,
+      'u_name', p.name, 'u_username', p.username, 'u_phone', p.phone, 'handled_name', h.name)
+    from promo_orders o join promo_packs k on k.key = o.pack join listings l on l.id = o.listing_id join profiles p on p.id = o.user_id left join profiles h on h.id = o.handled_by
+    order by o.id desc limit 500;
 end $$;
-create or replace function public.admin_order_set(p_id bigint, p_ok boolean) returns void language plpgsql security definer set search_path = public, pg_temp as $$
-declare me uuid := private.need_admin(); o promo_orders; k promo_packs;
+
+create or replace function public.admin_promo_status(p_id bigint, p_to text, p_reason text default null) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare me uuid := private.need_admin(); o promo_orders; k promo_packs; l listings; cur text; gap interval; base timestamptz; msg text;
 begin
-  select * into o from promo_orders where id = p_id and status = 'new' for update;
+  select * into o from promo_orders where id = p_id for update;
   if o.id is null then raise exception 'not_found'; end if;
-  select * into k from promo_packs where key = o.pack;
-  update promo_orders set status = case when p_ok then 'active' else 'cancelled' end, handled_by = me, handled_at = now() where id = p_id;
-  if p_ok then
-    update listings set top_until = case when k.top_days > 0 then greatest(now(), coalesce(top_until, now())) + make_interval(days => k.top_days) else top_until end,
-      vip_until = case when k.vip_days > 0 then greatest(now(), coalesce(vip_until, now())) + make_interval(days => k.vip_days) else vip_until end,
-      raise_from = case when k.raises > 0 then now() else raise_from end, raise_count = case when k.raises > 0 then k.raises else raise_count end,
-      raise_every_h = case when k.raises > 0 then k.raise_every_h else raise_every_h end,
-      expires_at = case when k.top_days > 0 then greatest(expires_at, now() + make_interval(days => k.top_days)) else expires_at end where id = o.listing_id;
-    perform private.notify(o.user_id, '“' || k.name || '” reklamasi yoqildi: e’lon №' || o.listing_id || '.', o.listing_id);
-  else perform private.notify(o.user_id, '“' || k.name || '” reklama so‘rovi bekor qilindi: e’lon №' || o.listing_id || '.', o.listing_id);
+  select * into k from promo_packs where key = o.pack; select * into l from listings where id = o.listing_id;
+  cur := private.promo_status(o.status, o.ends_at);
+  if not ((p_to = 'approved' and cur = 'new') or (p_to = 'active' and cur in ('approved','paused')) or (p_to = 'paused' and cur = 'active')
+       or (p_to = 'done' and cur in ('active','paused')) or (p_to = 'cancelled' and cur in ('new','approved'))) then raise exception 'bad_state'; end if;
+  msg := '“' || k.name || '” reklamasi, e’lon №' || o.listing_id || ': ';
+  if p_to = 'active' then
+    if l.status <> 'active' or l.expires_at <= now() then raise exception 'not_active'; end if;
+    if cur = 'paused' then   -- to'xtab turgan vaqt qaytariladi
+      gap := now() - o.paused_at;
+      update promo_orders set status = 'active', paused_at = null, top_until = top_until + gap, vip_until = vip_until + gap, raise_from = raise_from + gap, ends_at = ends_at + gap where id = p_id;
+      msg := msg || 'yana yoqildi.';
+    else
+      update promo_orders set status = 'active', starts_at = now(), paid_at = case when price > 0 then now() end,
+        top_until = case when k.top_days > 0 then greatest(now(), coalesce(l.top_until, now())) + make_interval(days => k.top_days) end,
+        vip_until = case when k.vip_days > 0 then greatest(now(), coalesce(l.vip_until, now())) + make_interval(days => k.vip_days) end,
+        raise_from = case when k.raises > 0 then now() end where id = p_id;
+      update promo_orders set ends_at = greatest(top_until, vip_until, raise_from + make_interval(hours => k.raises * k.raise_every_h)) where id = p_id;
+      msg := msg || 'saytda yoqildi.';
+    end if;
+    select ends_at into base from promo_orders where id = p_id;
+    update listings set expires_at = greatest(expires_at, base) where id = o.listing_id;
+  elsif p_to = 'paused' then update promo_orders set status = 'paused', paused_at = now() where id = p_id; msg := msg || 'vaqtincha to‘xtatildi. Qolgan muddati saqlanadi.';
+  elsif p_to = 'approved' then update promo_orders set status = 'approved' where id = p_id;
+    msg := msg || 'arizangiz tasdiqlandi. To‘lovdan keyin saytda yoqamiz, narxi ' || replace(to_char(o.price, 'FM999G999G999'), ',', ' ') || ' so‘m.';
+  elsif p_to = 'done' then update promo_orders set status = 'done', ends_at = now() where id = p_id; msg := msg || 'yakunlandi.';
+  else update promo_orders set status = 'cancelled' where id = p_id;
+    msg := msg || 'ariza rad etildi.' || case when char_length(btrim(coalesce(p_reason, ''))) > 0 then ' Sabab: ' || left(btrim(p_reason), 300) else '' end;
   end if;
+  update promo_orders set handled_by = me, handled_at = now(), reason = case when p_to = 'cancelled' then nullif(left(btrim(coalesce(p_reason, '')), 300), '') else reason end where id = p_id;
+  perform private.sync_promo(o.listing_id);
+  perform private.notify(o.user_id, msg, o.listing_id);
+  perform private.log('Reklama: ' || p_to, '“' || k.name || '”, e’lon №' || o.listing_id);
+end $$;
+
+-- admin arizasiz ham reklama holatini bera oladi (naqd to'langan yoki bepul)
+create or replace function public.admin_promo_grant(p_listing bigint, p_pack text, p_paid boolean default false) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare me uuid := private.need_admin(); l listings; k promo_packs; nid bigint;
+begin
+  select * into l from listings where id = p_listing; select * into k from promo_packs where key = p_pack;
+  if l.id is null or k.key is null then raise exception 'not_found'; end if;
+  if l.demo then raise exception 'demo_listing'; end if;
+  if exists (select 1 from promo_orders where listing_id = p_listing and pack = p_pack and status in ('new','approved')) then raise exception 'already_ordered'; end if;
+  insert into promo_orders(listing_id, user_id, pack, price, status) values (p_listing, l.owner, p_pack, case when p_paid then k.price else 0 end, 'approved') returning id into nid;
+  perform public.admin_promo_status(nid, 'active');
+end $$;
+
+-- e'lonni butunlay o'chirish (namunani ham). Rasm fayllarini sayt o'chiradi, ro'yxati qaytariladi
+create or replace function public.admin_delete_listing(p_id bigint, p_reason text default null) returns text[] language plpgsql security definer set search_path = public, pg_temp as $$
+declare me uuid := private.need_admin(); l listings; r text := left(btrim(coalesce(p_reason, '')), 300);
+begin
+  select * into l from listings where id = p_id;
+  if l.id is null then raise exception 'not_found'; end if;
+  if l.owner is distinct from me and private.role() <> 'boss' and exists (select 1 from profiles where id = l.owner and role = 'boss') then raise exception 'boss_only'; end if;
+  delete from listings where id = p_id;
+  perform private.notify(l.owner, 'E’loningiz (№' || p_id || ', ' || l.street || ') admin tomonidan o‘chirildi.' || case when r <> '' then ' Sabab: ' || r else '' end);
+  perform private.log('E’lon o‘chirildi', '№' || p_id || ', ' || l.street || case when l.demo then ' (namuna)' else ', ' || l.owner_name end || case when r <> '' then '. Sabab: ' || r else '' end);
+  return l.photos;
+end $$;
+create or replace function public.admin_actions() returns table(staff_name text, action text, detail text, created_at timestamptz) language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  perform private.need_admin();
+  return query select p.name, a.action, a.detail, a.created_at from admin_log a left join profiles p on p.id = a.staff order by a.id desc limit 200;
 end $$;
 
 create or replace function public.admin_reports() returns setof jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -291,4 +359,4 @@ grant execute on function public.send_message(uuid, text, boolean, bigint), publ
   public.send_report(text, text, text, bigint, uuid, uuid), public.staff_conversations(text), public.staff_conversation(uuid, uuid), public.admin_stats(), public.admin_users(text, int, int),
   public.admin_user(uuid), public.admin_set_role(uuid, text), public.admin_set_gender(uuid, text), public.admin_set_blocked(uuid, boolean), public.admin_set_password(uuid, text), public.admin_delete_user(uuid),
   public.admin_delete_message(bigint), public.admin_listings(text, bigint), public.admin_decide(bigint, boolean, jsonb, text, jsonb), public.admin_set_walk(bigint, jsonb), public.admin_orders(),
-  public.admin_order_set(bigint, boolean), public.admin_reports(), public.admin_report_done(bigint), public.admin_chat_log(), public.admin_set_setting(text, text) to authenticated;
+  public.admin_promo_status(bigint, text, text), public.admin_promo_grant(bigint, text, boolean), public.admin_delete_listing(bigint, text), public.admin_actions(), public.admin_reports(), public.admin_report_done(bigint), public.admin_chat_log(), public.admin_set_setting(text, text) to authenticated;

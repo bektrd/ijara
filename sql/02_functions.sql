@@ -89,7 +89,7 @@ end $$;
 
 -- ---------- e'lonlar ----------
 create or replace function public.save_listing(p jsonb, p_id bigint default null) returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
-declare me uuid := private.need_user(); ph text[]; am text[]; hb jsonb; la double precision; lo double precision; own uuid; nid bigint; ang double precision; d double precision; pla double precision; plo double precision; old_lat double precision; old_lon double precision; ex_lat double precision; ex_lon double precision;
+declare me uuid := private.need_user(); ph text[]; am text[]; hb jsonb; la double precision; lo double precision; own uuid; nid bigint; ang double precision; d double precision; pla double precision; plo double precision; old_lat double precision; old_lon double precision; ex_lat double precision; ex_lon double precision; pf int; rn text := btrim(regexp_replace(coalesce(p->>'resp_name', ''), '\s+', ' ', 'g'));
 begin
   select coalesce(array_agg(x), '{}') into ph from jsonb_array_elements_text(coalesce(p->'photos', '[]')) x;
   if cardinality(ph) < 3 then raise exception 'need_photos'; end if;
@@ -103,6 +103,11 @@ begin
   if la is null or lo is null or la not between 41.15 and 41.45 or lo not between 69.10 and 69.50 then raise exception 'bad_place'; end if;
   if coalesce(p->>'phone', '') !~ '^\+998[0-9]{9}$' then raise exception 'bad_phone'; end if;
   if char_length(btrim(coalesce(p->>'address', ''))) not between 3 and 160 then raise exception 'bad_address'; end if;
+  if rn !~ '^\S{2,}( \S{2,})+$' or char_length(rn) > 80 then raise exception 'bad_resp_name'; end if;
+  if coalesce(p->>'resp_phone', '') !~ '^\+998[0-9]{9}$' then raise exception 'bad_resp_phone'; end if;
+  if coalesce(p->>'gender', '') not in ('q','y','o') then raise exception 'bad_gender'; end if;
+  -- oilaga: uy butunicha beriladi, bo'sh joy = sig'imi
+  pf := case when p->>'gender' = 'o' then (p->>'places_total')::int else (p->>'places_free')::int end;
 
   if p_id is not null then
     select l.owner, l.lat, l.lon, x.lat, x.lon into own, old_lat, old_lon, ex_lat, ex_lon from listings l join listing_private x on x.listing_id = l.id where l.id = p_id;
@@ -119,15 +124,15 @@ begin
 
   if p_id is null then
     insert into listings(owner, status, owner_name, district, street, price, places_free, places_total, rooms, floor, floors, gender, lat, lon)
-    values (me, 'pending', btrim(p->>'owner_name'), p->>'district', btrim(p->>'street'), (p->>'price')::int, (p->>'places_free')::int, (p->>'places_total')::int,
+    values (me, 'pending', btrim(p->>'owner_name'), p->>'district', btrim(p->>'street'), (p->>'price')::int, pf, (p->>'places_total')::int,
       (p->>'rooms')::int, (p->>'floor')::int, (p->>'floors')::int, p->>'gender', pla, plo) returning id into nid;
-    insert into listing_private(listing_id, lat, lon, address, phone) values (nid, la, lo, btrim(p->>'address'), p->>'phone');
+    insert into listing_private(listing_id, lat, lon, address, phone, resp_name, resp_phone) values (nid, la, lo, btrim(p->>'address'), p->>'phone', rn, p->>'resp_phone');
   else
     nid := p_id;
-    update listing_private set lat = la, lon = lo, address = btrim(p->>'address'), phone = p->>'phone', checks = '{}', reject_reason = null where listing_id = nid;
+    update listing_private set lat = la, lon = lo, address = btrim(p->>'address'), phone = p->>'phone', resp_name = rn, resp_phone = p->>'resp_phone', checks = '{}', reject_reason = null where listing_id = nid;
   end if;
   update listings set status = 'pending', owner_name = btrim(p->>'owner_name'), district = p->>'district', street = btrim(p->>'street'), price = (p->>'price')::int,
-    places_free = (p->>'places_free')::int, places_total = (p->>'places_total')::int, rooms = (p->>'rooms')::int, floor = (p->>'floor')::int, floors = (p->>'floors')::int,
+    places_free = pf, places_total = (p->>'places_total')::int, rooms = (p->>'rooms')::int, floor = (p->>'floor')::int, floors = (p->>'floors')::int,
     gender = p->>'gender', lat = pla, lon = plo, utilities = coalesce((p->>'utilities')::boolean, false), deposit = coalesce((p->>'deposit')::int, 0),
     min_months = coalesce((p->>'min_months')::int, 1), free_from = nullif(p->>'free_from', '')::date, amenities = am, habits = hb,
     who_lives = left(btrim(coalesce(p->>'who_lives', '')), 200), description = left(btrim(coalesce(p->>'description', '')), 1000), photos = ph,
@@ -136,20 +141,23 @@ begin
   return nid;
 end $$;
 
+-- muddati o'tgan faol reklama "yakunlangan" deb ko'rsatiladi
+create or replace function private.promo_status(s text, e timestamptz) returns text language sql stable set search_path = public, pg_temp as $$ select case when s = 'active' and e <= now() then 'done' else s end $$;
 create or replace function public.my_listings() returns setof jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare me uuid := private.need_user();
 begin
   return query select to_jsonb(l) || jsonb_build_object('is_top', coalesce(l.top_until > now(), false), 'is_vip', coalesce(l.vip_until > now(), false),
-      'expired', coalesce(l.expires_at <= now(), false), 'x_lat', x.lat, 'x_lon', x.lon, 'address', x.address, 'phone', x.phone, 'reject_reason', x.reject_reason,
+      'expired', coalesce(l.expires_at <= now(), false), 'x_lat', x.lat, 'x_lon', x.lon, 'address', x.address, 'phone', x.phone, 'resp_name', x.resp_name, 'resp_phone', x.resp_phone, 'reject_reason', x.reject_reason,
       'reveals', (select count(*) from phone_views v where v.listing_id = l.id),
-      'orders', (select coalesce(jsonb_agg(jsonb_build_object('pack', o.pack, 'price', o.price) order by o.id), '[]') from promo_orders o where o.listing_id = l.id and o.status = 'new'))
+      'orders', (select coalesce(jsonb_agg(jsonb_build_object('pack', o.pack, 'name', k.name, 'price', o.price, 'status', private.promo_status(o.status, o.ends_at), 'ends_at', o.ends_at, 'reason', o.reason) order by o.id desc), '[]')
+        from promo_orders o join promo_packs k on k.key = o.pack where o.listing_id = l.id and (o.status not in ('done','cancelled') or o.handled_at > now() - interval '7 days')))
     from listings l join listing_private x on x.listing_id = l.id where l.owner = me order by l.created_at desc;
 end $$;
 
 create or replace function public.quick_update(p_id bigint, p_price int, p_places int) returns void language plpgsql security definer set search_path = public, pg_temp as $$
 declare me uuid := private.need_user();
 begin
-  update listings set price = p_price, places_free = p_places where id = p_id and owner = me;
+  update listings set price = p_price, places_free = case when gender = 'o' then places_total else p_places end where id = p_id and owner = me;
   if not found then raise exception 'not_yours'; end if;
 end $$;
 
@@ -166,7 +174,7 @@ begin
   elsif p_action = 'renew' then
     if l.status <> 'active' or l.expires_at > now() + interval '7 days' then raise exception 'bad_state'; end if;
     update listings set expires_at = now() + interval '30 days' where id = p_id;
-  elsif p_action = 'delete' then delete from listings where id = p_id;
+  elsif p_action = 'delete' and l.owner = me then delete from listings where id = p_id;   -- birovnikini admin faqat admin_delete_listing orqali (jurnal, xabar)
   else raise exception 'bad_state';
   end if;
 end $$;
@@ -226,7 +234,7 @@ begin
   if not exists (select 1 from listings where id = p_listing and owner = me and status = 'active' and expires_at > now()) then raise exception 'not_active'; end if;
   select * into pk from promo_packs where key = p_pack;
   if pk.key is null then raise exception 'bad_pack'; end if;
-  if exists (select 1 from promo_orders where listing_id = p_listing and pack = p_pack and status = 'new') then raise exception 'already_ordered'; end if;
+  if exists (select 1 from promo_orders where listing_id = p_listing and pack = p_pack and status in ('new','approved')) then raise exception 'already_ordered'; end if;
   insert into promo_orders(listing_id, user_id, pack, price) values (p_listing, me, p_pack, pk.price) returning id into nid;
   insert into messages(sender, recipient, support, listing_id, body) values (me, null, true, p_listing,
     'Reklama so‘rovi: ' || pk.name || ', ' || replace(to_char(pk.price, 'FM999G999G999'), ',', ' ') || ' so‘m, e’lon №' || p_listing);

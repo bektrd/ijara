@@ -54,7 +54,7 @@ create table public.listings(
   rooms smallint not null check (rooms between 1 and 12),
   floor smallint not null check (floor between 0 and 40),
   floors smallint not null check (floors between 1 and 40),
-  gender text not null check (gender in ('q','y','a')),             -- a = farqi yo'q
+  gender text not null check (gender in ('q','y','o')),             -- q = qizlarga, y = yigitlarga, o = oilaga (butun uy, narx ham butun uyga)
   utilities boolean not null default false,
   deposit int not null default 0 check (deposit between 0 and 50000000),
   min_months smallint not null default 1 check (min_months between 1 and 24),
@@ -89,6 +89,8 @@ create table public.listing_private(
   lat double precision not null, lon double precision not null,
   address text not null check (char_length(address) between 3 and 160),
   phone text not null check (phone ~ '^\+998[0-9]{9}$'),
+  resp_name text check (char_length(resp_name) between 5 and 80),     -- mas'ul shaxs: admin qo'ng'iroq qilib tekshiradi, saytda ko'rinmaydi
+  resp_phone text check (resp_phone ~ '^\+998[0-9]{9}$'),
   checks jsonb not null default '{}'::jsonb,
   reject_reason text,
   handled_by uuid references public.profiles(id) on delete set null,
@@ -204,15 +206,30 @@ create table public.promo_orders(
   listing_id bigint not null references public.listings(id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
   pack text not null references public.promo_packs(key),
-  price int not null,
-  status text not null default 'new' check (status in ('new','active','cancelled')),
+  price int not null,                                      -- 0 = admin bepul bergan
+  -- new: ariza, approved: tasdiqlandi (to'lov kutilmoqda), active: saytda, paused: to'xtatilgan, done: yakunlangan, cancelled: rad etilgan
+  status text not null default 'new' check (status in ('new','approved','active','paused','done','cancelled')),
+  reason text check (char_length(reason) <= 300),
   created_at timestamptz not null default now(),
   handled_by uuid references public.profiles(id) on delete set null,
-  handled_at timestamptz
+  handled_at timestamptz,
+  paid_at timestamptz, starts_at timestamptz, ends_at timestamptz, paused_at timestamptz,
+  top_until timestamptz, vip_until timestamptz, raise_from timestamptz
 );
 create index promo_orders_listing_idx on public.promo_orders(listing_id);
 create index promo_orders_user_idx on public.promo_orders(user_id);
-create unique index promo_orders_one_open on public.promo_orders(listing_id, pack) where status = 'new';
+create unique index promo_orders_one_open on public.promo_orders(listing_id, pack) where status in ('new','approved');
+create index promo_orders_handled_idx on public.promo_orders(handled_by);
+
+-- adminlar nima qilgani (e'lon o'chirish, reklama)
+create table public.admin_log(
+  id bigint generated always as identity primary key,
+  staff uuid references public.profiles(id) on delete set null,
+  action text not null check (char_length(action) <= 60),
+  detail text not null default '' check (char_length(detail) <= 400),
+  created_at timestamptz not null default now()
+);
+create index admin_log_staff_idx on public.admin_log(staff);
 
 -- ---------- yordamchi funksiyalar ----------
 create or replace function private.role() returns text language sql stable security definer set search_path = public, pg_temp as $$
@@ -246,6 +263,7 @@ alter table public.reports enable row level security;
 alter table public.mates enable row level security;
 alter table public.promo_packs enable row level security;
 alter table public.promo_orders enable row level security;
+alter table public.admin_log enable row level security;
 alter table private.signup_tickets enable row level security;
 alter table private.signup_log enable row level security;
 

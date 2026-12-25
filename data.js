@@ -23,7 +23,7 @@ const ST = Object.fromEntries(STATIONS.map(s => [s.id, s]));
 const UNIS = STATIONS.filter(s => s.t === 'u').map(s => s.name).concat(['O‘zMU', 'TDTU', 'Boshqa']);
 
 const DISTRICTS = { mu: 'Mirzo Ulug‘bek', yu: 'Yunusobod' };
-const GENDER = { q: 'Qizlarga', y: 'Yigitlarga', a: 'Farqi yo‘q' };
+const GENDER = { q: 'Qizlarga', y: 'Yigitlarga', o: 'Oilaga' };   // o: uy butunicha oilaga, narx ham butun uyga
 const AMENITIES = { wifi: 'Wi-Fi', kir: 'Kir mashina', muzlatkich: 'Muzlatkich', konditsioner: 'Konditsioner', gaz: 'Gaz plita', isitish: 'Isitish', mebel: 'Mebel', televizor: 'Televizor', lift: 'Lift', balkon: 'Balkon', parking: 'Mashina joyi', oshxona: 'Alohida oshxona' };
 const HABITS = {
   sleep: ['Uyqu', { erta: '23:00 gacha', kech: 'Kech yotamiz', farqsiz: 'Farqi yo‘q' }],
@@ -34,6 +34,7 @@ const HABITS = {
   social: ['Muhit', { tinch: 'Tinch', ochiq: 'Gaplashib yuradigan', farqsiz: 'Farqi yo‘q' }]
 };
 const CHECKS = [
+  ['call', 'Mas’ul shaxsga qo‘ng‘iroq qilindi', 'Ism-familiyasini so‘rang. E’lon haqiqiymi yoki shunchaki ermakka qo‘yilganmi, aniqlang.'],
   ['phone', 'Raqam Telegram’dagi odamga tegishli', 'Shu raqamga Telegram’dan yozing, javob bergan odam egasi ekanini aniqlang.'],
   ['photos', 'Rasmlar internetdan olinmagan', 'Har rasm ostidagi “Rasmni qidirish” orqali tekshiring.'],
   ['video', 'Video qo‘ng‘iroqda uy ko‘rsatildi', 'Kirish eshigi, xonalar, oshxona va hammom. Yozib olingan video emas, jonli.'],
@@ -42,4 +43,6 @@ const CHECKS = [
 ];
 const REJECTS = ['Makler', 'Rasm soxta', 'Hujjat mos emas', 'Videoga chiqmadi'];
 const REPORTS = { listing: ['Makler', 'Uy yo‘q yoki berilgan', 'Rasm yoki narx soxta', 'Oldindan pul so‘radi', 'Boshqa'], user: ['Haqorat yoki tahdid', 'Bezovta qilyapti', 'Firibgarlik', 'Soxta anketa', 'Boshqa'], chat: ['Firibgarlik belgisi', 'Haqorat yoki tahdid', 'Makler', 'Karta yoki kod so‘rayapti', 'Boshqa'] };
+// reklama arizasining holati: sayt faqat "active" ni ko'rsatadi
+const PROMO = { new: ['Yangi ariza', 'bl'], approved: ['To‘lov kutilmoqda', 'bl'], active: ['Saytda', 'gn'], paused: ['To‘xtatilgan', 'gr'], done: ['Yakunlangan', 'gr'], cancelled: ['Rad etilgan', 'rd'] };
 const ROLES = { user: 'Foydalanuvchi', moderator: 'Moderator', admin: 'Admin', boss: 'Bosh admin' };
