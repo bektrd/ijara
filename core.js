@@ -142,7 +142,7 @@ async function render() {
 function chrome(path) {
   const on = p => (p === '/' ? path === '/' : path.startsWith(p)) ? ' aria-current="page"' : '';
   const un = ME?.unread ? `<b class="bdg">${ME.unread > 99 ? '99+' : ME.unread}</b>` : '', td = ME?.todo ? `<b class="bdg">${ME.todo > 99 ? '99+' : ME.todo}</b>` : '';
-  $('#top').innerHTML = `<a class="logo" href="#/"><img src="logo.svg?v=7" alt="" width="34" height="34"><span><b>${esc(SITE_NAME)}</b><i>${esc(SITE_TAG)}</i></span></a>
+  $('#top').innerHTML = `<a class="logo" href="#/"><img src="logo.svg?v=8" alt="" width="34" height="34"><span><b>${esc(SITE_NAME)}</b><i>${esc(SITE_TAG)}</i></span></a>
     <nav class="dnav" aria-label="Asosiy"><a href="#/"${on('/')}>Xarita</a><a href="#/uylar"${on('/uylar')}>Uylar</a><a href="#/sherik"${on('/sherik')}>Xonadosh</a><a href="#/xabarlar"${on('/xabarlar')}>Xabarlar${un}</a>${isStaff() ? `<a href="#/admin"${on('/admin')}>${isAdmin() ? 'Admin' : 'Moderator'}${td}</a>` : ''}</nav>
     <div class="tright">${isStaff() ? `<a class="btn sm sec monly" href="#/admin">${isAdmin() ? 'Admin' : 'Moderator'}${td}</a>` : ''}<a class="btn sm ton" href="#/elon">${ic('plus', 18)}<span>E’lon berish</span></a>${ME ? `<a class="ava donly" href="#/profil" aria-label="Profil">${initial(ME.name)}</a>` : `<a class="btn sm sec donly" href="#/kirish">Kirish</a>`}</div>`;
   $('#tabs').innerHTML = [['/', 'map', 'Xarita', ''], ['/uylar', 'list', 'Uylar', ''], ['/sherik', 'mate', 'Xonadosh', ''], ['/xabarlar', 'chat', 'Xabarlar', un], [ME ? '/profil' : '/kirish', 'user', ME ? 'Profil' : 'Kirish', '']]

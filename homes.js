@@ -150,7 +150,7 @@ route(/^\/$/, async ({ live }) => {
 
 // ---------- 2. RO'YXAT: chapda katalog (kompyuter), o'ngda natija ----------
 route(/^\/uylar$/, async ({ live }) => {
-  view(`<div class="page wide"><div class="ph1"><h1 id="cnt">Uylar</h1><div class="r1"><select class="pill" id="srt" aria-label="Saralash">${opts({ new: 'Yangilari', price: 'Arzonlari', walk: 'Yaqinlari' }, F.sort)}</select><a class="btn sm wh donly" href="#/">${ic('map', 18)}Xaritada</a></div></div><div id="tls"></div>
+  view(`<div class="page wide"><div class="ph1"><h1 id="cnt" data-t="Uylar">Uylar</h1><div class="r1"><select class="pill" id="srt" aria-label="Saralash">${opts({ new: 'Yangilari', price: 'Arzonlari', walk: 'Yaqinlari' }, F.sort)}</select><a class="btn sm wh donly" href="#/">${ic('map', 18)}Xaritada</a></div></div><div id="tls"></div>
     <div class="bar"><button class="pill cb" id="bf"></button><button class="pill" id="bst"></button></div><div class="acs" id="acs"></div>
     <div class="catg"><aside class="card" id="cside" aria-label="Katalog"></aside><div class="col"><div id="note"></div><div id="lst" class="grid"></div></div></div></div>`);
   const results = () => {
